@@ -215,13 +215,32 @@ def synth_music(dest: Path, seconds: float, sr=44100):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
 
 
-def pick_music(tmp: Path, seconds: float) -> Path:
-    tracks = sorted((ROOT / "assets" / "music").glob("*.mp3")) if (ROOT / "assets" / "music").exists() else []
+def track_duration(path: Path) -> float:
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True)
+        return float(out.stdout.strip())
+    except Exception:
+        return 0.0
+
+
+def pick_music(tmp: Path, seconds: float):
+    """(fayl, boshlanish soniyasi). assets/music/ dagi treklardan tasodifiy parcha kesiladi."""
+    folder = ROOT / "assets" / "music"
+    tracks = [p for ext in ("*.mp3", "*.m4a", "*.wav", "*.ogg") for p in folder.glob(ext)] if folder.exists() else []
     if tracks:
-        return random.choice(tracks)
+        track = random.choice(tracks)
+        dur = track_duration(track)
+        # boshidagi va oxiridagi 10% ni tashlab, eng "o'rta" qismidan kesamiz
+        lo, hi = dur * 0.10, dur * 0.90 - seconds
+        start = random.uniform(lo, hi) if hi > lo else 0.0
+        print(f"Musiqa: {track.name} ({start:.0f}s dan)")
+        return track, start
     p = tmp / "music.wav"
-    synth_music(p, seconds)
-    return p
+    from music import write_wav
+    style = write_wav(p, seconds)
+    print(f"Musiqa: sintez ({style})")
+    return p, 0.0
 
 
 # ---------------------------------------------------------------- yig'ish
@@ -231,7 +250,7 @@ def make_reel(text: str, out: Path):
         tmp = Path(td)
         overlay = tmp / "text.png"
         text_overlay(text, overlay)
-        music = pick_music(tmp, dur)
+        music, music_start = pick_music(tmp, dur)
         bg = tmp / "bg.mp4"
         if background_video(bg):
             bg_in = ["-stream_loop", "-1", "-i", str(bg)]
@@ -250,7 +269,7 @@ def make_reel(text: str, out: Path):
         fc = (f"{bg_f};[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.6,fade=t=out:st={fade_out}:d=1.2,format=yuv420p[v];"
               f"[2:a]afade=t=in:st=0:d=1,afade=t=out:st={dur-1.5}:d=1.5[a]")
         cmd = ["ffmpeg", "-y", "-loglevel", "error", *bg_in, "-i", str(overlay),
-               "-stream_loop", "-1", "-i", str(music),
+               "-ss", f"{music_start:.2f}", "-stream_loop", "-1", "-i", str(music),
                "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{dur:.2f}",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", "30",
                "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(out)]
