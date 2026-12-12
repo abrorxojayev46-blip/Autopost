@@ -119,12 +119,13 @@ def pick_topic():
 
 
 LITE_MODEL = os.environ.get("GEMINI_LITE_MODEL", "gemini-flash-lite-latest")   # katta bepul limit
+BACKUP_MODELS = ["gemini-3.1-flash-lite", "gemma-3-27b-it"]   # band yoki limit tugasa navbatdagilar
 
 
 def gemini(prompt, temperature=0.7, max_tokens=1024, lite=False):
     """Gemini'ga so'rov. Asosiy model limiti tugasa (429), avtomatik Lite modelga o'tadi."""
     key = os.environ["GEMINI_API_KEY"]
-    models = [LITE_MODEL] if lite else [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), LITE_MODEL]
+    models = ([LITE_MODEL] if lite else [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), LITE_MODEL]) + BACKUP_MODELS
     last = None
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
@@ -139,7 +140,7 @@ def gemini(prompt, temperature=0.7, max_tokens=1024, lite=False):
                 out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg})
         except RuntimeError as e:
             last = e
-            if "429" in str(e) or "404" in str(e):
+            if any(c in str(e) for c in ("HTTP 429", "HTTP 404", "HTTP 503", "HTTP 500", "HTTP 400")):
                 print(f"{model} ishlamadi ({str(e)[:60]}), keyingi model...")
                 continue
             raise
