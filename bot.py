@@ -141,16 +141,45 @@ def post_telegram(text):
     return res["result"]["message_id"]
 
 
+def post_telegram_video(path, caption=""):
+    """Videoni multipart/form-data bilan yuboradi (tashqi kutubxonasiz)."""
+    import uuid
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    channel = os.environ["TELEGRAM_CHANNEL"]
+    boundary = uuid.uuid4().hex
+    fields = {"chat_id": channel, "caption": caption, "supports_streaming": "true",
+              "width": "1080", "height": "1920"}
+    body = b""
+    for k, v in fields.items():
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
+    body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"video\"; filename=\"reel.mp4\"\r\n"
+             "Content-Type: video/mp4\r\n\r\n").encode() + Path(path).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendVideo", data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        res = json.loads(resp.read().decode())
+    if not res.get("ok"):
+        raise RuntimeError(f"Telegram xatosi: {res}")
+    return res["result"]["message_id"]
+
+
 def main():
     kind = os.environ.get("POST_KIND", "short").strip() or "short"
     dry = "--dry-run" in sys.argv
     history = load_history()
-    text, topic = generate(kind, history)
+    text, topic = generate("short" if kind == "reel" else kind, history)
     print(f"[{kind} | {topic}]\n{text}\n")
+    if kind == "reel":
+        from reel import make_reel
+        out = Path(__file__).with_name("out")
+        out.mkdir(exist_ok=True)
+        video = make_reel(text, out / "reel.mp4")
+        (out / "caption.txt").write_text(text, encoding="utf-8")
     if dry:
         print("Dry run: joylanmadi.")
         return
-    msg_id = post_telegram(text)
+    msg_id = post_telegram_video(video) if kind == "reel" else post_telegram(text)
     history.append({"text": text, "kind": kind, "topic": topic, "msg_id": msg_id, "ts": int(time.time())})
     save_history(history)
     print(f"Joylandi, message_id={msg_id}")

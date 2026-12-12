@@ -1,0 +1,210 @@
+"""
+Iqtibosdan 1080x1920 Reels video yasaydi.
+
+  fon    : Pexels'dan tungi/kayfiyatli vertikal video (PEXELS_API_KEY bo'lsa),
+           bo'lmasa o'zimiz chizgan tungi fon (bokeh chiroqlar)
+  matn   : ekran o'rtasida oq iqtibos, pastda watermark
+  musiqa : assets/music/*.mp3 bo'lsa o'shandan, bo'lmasa o'zimiz sintez qilgan
+           sokin pianino-pad (mualliflik huquqi muammosiz)
+
+Ishlatish:  python reel.py "iqtibos matni" out.mp4
+"""
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+import wave
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).parent
+W, H = 1080, 1920
+FONT = ROOT / "assets" / "Inter-SemiBold.otf"
+FONT_WM = ROOT / "assets" / "Inter-Regular.otf"
+WATERMARK = os.environ.get("WATERMARK", "@just_pathetic")
+
+PEXELS_QUERIES = [
+    "night city lights", "rain window night", "street lights night",
+    "dark clouds sky", "city night apartment", "night road car lights",
+    "snow night street", "dark sunset clouds", "night traffic bokeh",
+]
+
+
+# ---------------------------------------------------------------- fon video
+def pexels_video(dest: Path) -> bool:
+    key = os.environ.get("PEXELS_API_KEY")
+    if not key:
+        return False
+    q = urllib.parse.quote(random.choice(PEXELS_QUERIES))
+    url = f"https://api.pexels.com/videos/search?query={q}&orientation=portrait&per_page=40"
+    req = urllib.request.Request(url, headers={"Authorization": key, "User-Agent": "autopost"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read())
+        videos = [v for v in data.get("videos", []) if v.get("duration", 0) >= 6]
+        random.shuffle(videos)
+        for v in videos:
+            files = [f for f in v["video_files"]
+                     if f.get("height") and f.get("width") and f["height"] > f["width"]
+                     and 1280 <= f["height"] <= 2560]
+            if not files:
+                continue
+            best = min(files, key=lambda f: abs(f["height"] - 1920))
+            req2 = urllib.request.Request(best["link"], headers={"User-Agent": "autopost"})
+            with urllib.request.urlopen(req2, timeout=120) as r, open(dest, "wb") as f:
+                f.write(r.read())
+            print(f"Pexels fon: {v.get('url')}")
+            return True
+    except Exception as e:  # tarmoq xatosi bo'lsa zaxira fonga o'tamiz
+        print(f"Pexels ishlamadi: {e}")
+    return False
+
+
+def synthetic_background(dest_png: Path):
+    """Qorong'i ko'k-binafsha osmon + xira shahar chiroqlari (bokeh)."""
+    rng = np.random.default_rng()
+    y = np.linspace(0, 1, H)[:, None]
+    top = np.array([8, 10, 22]); bottom = np.array([26, 18, 34])
+    grad = (top + (bottom - top) * y[..., None]).repeat(W, axis=1).astype(np.uint8)
+    img = Image.fromarray(grad, "RGB")
+    glow = Image.new("RGB", (W // 4, H // 4), (0, 0, 0))
+    d = ImageDraw.Draw(glow)
+    palette = [(255, 196, 120), (255, 170, 90), (255, 230, 180), (140, 170, 255), (255, 120, 120)]
+    for _ in range(70):
+        x = rng.integers(0, W // 4); yy = rng.integers(H // 8, H // 4)
+        r = int(rng.integers(3, 12)); c = palette[rng.integers(0, len(palette))]
+        a = rng.uniform(0.25, 0.8)
+        d.ellipse([x - r, yy - r, x + r, yy + r], fill=tuple(int(v * a) for v in c))
+    glow = glow.filter(ImageFilter.GaussianBlur(4)).resize((W, H), Image.BICUBIC)
+    img = Image.fromarray(np.clip(np.asarray(img, np.int16) + np.asarray(glow, np.int16), 0, 255).astype(np.uint8))
+    img.save(dest_png)
+
+
+# ---------------------------------------------------------------- matn qatlami
+def wrap(text, font, max_w, draw):
+    lines = []
+    for para in text.split("\n"):
+        words, cur = para.split(), ""
+        for w in words:
+            t = (cur + " " + w).strip()
+            if draw.textlength(t, font=font) <= max_w:
+                cur = t
+            else:
+                if cur:
+                    lines.append(cur)
+                cur = w
+        lines.append(cur)
+    return lines
+
+
+def text_overlay(text: str, dest: Path):
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    size = 52 if len(text) < 120 else 44 if len(text) < 260 else 38
+    font = ImageFont.truetype(str(FONT), size)
+    lines = wrap(text, font, 800, d)
+    lh = int(size * 1.32)
+    y0 = int(H * 0.42) - (len(lines) * lh) // 2
+
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    for i, ln in enumerate(lines):
+        x = (W - d.textlength(ln, font=font)) / 2
+        sd.text((x, y0 + i * lh + 3), ln, font=font, fill=(0, 0, 0, 200))
+        d.text((x, y0 + i * lh), ln, font=font, fill=(255, 255, 255, 255))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(6))
+
+    wm_font = ImageFont.truetype(str(FONT_WM), 32)
+    wx = (W - d.textlength(WATERMARK, font=wm_font)) / 2
+    d.text((wx, int(H * 0.80)), WATERMARK, font=wm_font, fill=(255, 255, 255, 190))
+    Image.alpha_composite(shadow, layer).save(dest)
+
+
+# ---------------------------------------------------------------- musiqa
+def synth_music(dest: Path, seconds: float, sr=44100):
+    """Sekin, g'amgin akkordlar: Am - F - C - G (pianino + pad)."""
+    t = np.arange(int(sr * seconds)) / sr
+    out = np.zeros_like(t)
+    note = lambda n: 440.0 * 2 ** ((n - 69) / 12)
+    chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]
+    random.shuffle(chords[1:])
+    step = seconds / len(chords)
+    for ci, ch in enumerate(chords):
+        start = ci * step
+        seg = (t >= start) & (t < start + step + 1.5)
+        tt = t[seg] - start
+        for n in ch:
+            f = note(n)
+            pad = 0.10 * np.sin(2 * np.pi * f * tt) * (1 - np.exp(-tt * 1.5)) * np.exp(-tt * 0.25)
+            pad += 0.05 * np.sin(2 * np.pi * f * 1.003 * tt) * (1 - np.exp(-tt))
+            out[seg] += pad
+        # pianino ohanglari
+        mel = random.sample(ch, 2) + [ch[0] + 12]
+        for k, n in enumerate(mel):
+            ts = start + k * step / 3
+            s2 = (t >= ts)
+            tt = t[s2] - ts
+            f = note(n + 12)
+            out[s2] += 0.12 * np.exp(-tt * 2.2) * (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(4 * np.pi * f * tt))
+    # oddiy aks-sado
+    d = int(sr * 0.32)
+    for g in (0.35, 0.18):
+        out[d:] += g * out[:-d]
+        d *= 2
+    out /= max(1e-6, np.abs(out).max()) / 0.6
+    pcm = (out * 32767).astype(np.int16)
+    with wave.open(str(dest), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
+
+
+def pick_music(tmp: Path, seconds: float) -> Path:
+    tracks = sorted((ROOT / "assets" / "music").glob("*.mp3")) if (ROOT / "assets" / "music").exists() else []
+    if tracks:
+        return random.choice(tracks)
+    p = tmp / "music.wav"
+    synth_music(p, seconds)
+    return p
+
+
+# ---------------------------------------------------------------- yig'ish
+def make_reel(text: str, out: Path):
+    dur = max(7.0, min(13.0, 6.0 + len(text) / 22))
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        overlay = tmp / "text.png"
+        text_overlay(text, overlay)
+        music = pick_music(tmp, dur)
+        bg = tmp / "bg.mp4"
+        if pexels_video(bg):
+            bg_in = ["-stream_loop", "-1", "-i", str(bg)]
+            bg_f = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                    "eq=brightness=-0.10:saturation=0.75,fps=30[bg]")
+        else:
+            png = tmp / "bg.png"
+            synthetic_background(png)
+            bg_in = ["-loop", "1", "-framerate", "30", "-i", str(png)]
+            frames = int(dur * 30)
+            bg_f = (f"[0:v]scale={int(W*1.15)}:-2,"
+                    f"crop={W}:{H}:x='(in_w-{W})/2*(1-n/{frames})':y='(in_h-{H})/2',fps=30[bg]")
+        fade_out = dur - 1.2
+        fc = (f"{bg_f};[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.6,fade=t=out:st={fade_out}:d=1.2,format=yuv420p[v];"
+              f"[2:a]afade=t=in:st=0:d=1,afade=t=out:st={dur-1.5}:d=1.5[a]")
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", *bg_in, "-i", str(overlay),
+               "-stream_loop", "-1", "-i", str(music),
+               "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{dur:.2f}",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", "30",
+               "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(out)]
+        subprocess.run(cmd, check=True)
+    print(f"Reel tayyor: {out} ({dur:.1f}s)")
+    return out
+
+
+if __name__ == "__main__":
+    make_reel(sys.argv[1], Path(sys.argv[2] if len(sys.argv) > 2 else "reel.mp4"))
