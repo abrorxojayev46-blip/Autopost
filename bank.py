@@ -56,7 +56,8 @@ def take(max_len=220):
         return None
     items = [x["text"] if isinstance(x, dict) else x for x in json.loads(BANK.read_text(encoding="utf-8"))]
     used = set(json.loads(USED.read_text(encoding="utf-8"))) if USED.exists() else set()
-    fresh = [t for t in items if t not in used and len(t) <= max_len]
+    service = re.compile(r"^(channel (created|photo|name|title|description)|.*(pinned|joined))", re.I)
+    fresh = [t for t in items if t not in used and 12 <= len(t) <= max_len and not service.match(t.strip())]
     if not fresh:
         return None
     t = random.choice(fresh)

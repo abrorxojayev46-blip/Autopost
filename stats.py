@@ -50,7 +50,7 @@ def parse_page(page):
     blocks = re.split(r'(?=<div class="tgme_widget_message_wrap)', page)
     for b in blocks:
         m = re.search(r'data-post="[^/"]+/(\d+)"', b)
-        if not m:
+        if not m or "service_message" in b:      # "Channel created" kabi xizmat xabarlari
             continue
         pid = int(m.group(1))
         views = re.search(r'class="tgme_widget_message_views">([^<]+)<', b)
@@ -88,6 +88,7 @@ def fetch_posts(pages=4):
     return sorted(out, key=lambda p: p["id"])
 
 
+SERVICE_RE = re.compile(r"^(channel (created|photo|name|title|description)|.*(pinned|joined|changed the channel))", re.I)
 HUMAN_MAX_ID = int(os.environ.get("HUMAN_MAX_ID", "278"))   # bot ishga tushishidan oldingi postlar (odam yozgan)
 STYLE = ROOT / "style_examples.json"
 
@@ -100,7 +101,7 @@ def build_style_examples(force=False):
     good = []
     for p in posts:
         t = p["text"].strip()
-        if p["id"] > HUMAN_MAX_ID or not (15 <= len(t) <= 400):
+        if p["id"] > HUMAN_MAX_ID or not (15 <= len(t) <= 400) or SERVICE_RE.match(t):
             continue
         if re.search(r"https?://|t\.me/|@\w|reklama|promo|aksiya|chegirma|kod", t, re.I):
             continue   # reklama va havolalarni olmaymiz
