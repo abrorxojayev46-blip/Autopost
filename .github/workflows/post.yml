@@ -3,8 +3,8 @@ name: Avtomatik post
 on:
   schedule:
     # Vaqtlar UTC'da. Toshkent = UTC+5
-    - cron: "1 19 * * *"    # 00:01 Toshkent  -> Reels video
-    - cron: "30 13 * * *"   # 18:30 Toshkent  -> Reels video
+    - cron: "1 19 * * *"    # 00:01 Toshkent  -> kanal uchun video (egasiga)
+    - cron: "30 13 * * *"   # 18:30 Toshkent  -> kanal uchun video (egasiga)
     - cron: "30 15 * * *"   # 20:30 Toshkent  -> uzun hikoya
   workflow_dispatch:
     inputs:
@@ -51,6 +51,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}

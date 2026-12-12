@@ -78,7 +78,7 @@ def draft():
     video = make_reel(quote, out / "draft.mp4")
     msg = tg("sendVideo", {
         "chat_id": admin(), "supports_streaming": "true", "width": "1080", "height": "1920",
-        "caption": "🎬 Yangi Reels. Instagram'da musiqa qo'shib joylang, caption pastda 👇"
+        "caption": "📸 INSTAGRAM UCHUN video\n\nMusiqa qo'shib Instagram'ga joylang, caption pastda 👇"
     }, files={"video": video}, timeout=180)
     # caption alohida xabar: bosib ushlab, "Copy" qilish oson bo'lsin
     try:

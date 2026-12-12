@@ -154,13 +154,13 @@ def post_telegram(text):
     return res["result"]["message_id"]
 
 
-def post_telegram_video(path, caption=""):
+def post_telegram_video(path, caption="", chat_id=None):
     """Videoni multipart/form-data bilan yuboradi (tashqi kutubxonasiz)."""
     import uuid
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     channel = os.environ["TELEGRAM_CHANNEL"]
     boundary = uuid.uuid4().hex
-    fields = {"chat_id": channel, "caption": caption, "supports_streaming": "true",
+    fields = {"chat_id": chat_id or channel, "caption": caption, "supports_streaming": "true",
               "width": "1080", "height": "1920"}
     body = b""
     for k, v in fields.items():
@@ -184,6 +184,7 @@ def main():
     text, topic = generate("short" if kind == "reel" else kind, history)
     print(f"[{kind} | {topic}]\n{text}\n")
     if kind == "reel":
+        os.environ["SILENT_REEL"] = "1"  # musiqani foydalanuvchi o'zi qo'shadi
         from reel import make_reel
         out = Path(__file__).with_name("out")
         out.mkdir(exist_ok=True)
@@ -196,7 +197,15 @@ def main():
     if dry:
         print("Dry run: joylanmadi.")
         return
-    msg_id = post_telegram_video(video) if kind == "reel" else post_telegram(text)
+    if kind == "reel":
+        # kanal videosi to'g'ridan-to'g'ri kanalga emas, egasiga yuboriladi
+        admin_chat = os.environ.get("ADMIN_CHAT_ID", "").strip()
+        if not admin_chat:
+            raise RuntimeError("ADMIN_CHAT_ID secret qo'shilmagan")
+        msg_id = post_telegram_video(video, chat_id=admin_chat, caption=(
+            "📢 KANAL UCHUN video\n\nMusiqa qo'shib, " + os.environ["TELEGRAM_CHANNEL"] + " kanaliga joylang."))
+    else:
+        msg_id = post_telegram(text)
     history.append({"text": text, "kind": kind, "topic": topic, "msg_id": msg_id, "ts": int(time.time())})
     save_history(history)
     print(f"Joylandi, message_id={msg_id}")
