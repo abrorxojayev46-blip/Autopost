@@ -57,7 +57,11 @@ def take(max_len=220):
     items = [x["text"] if isinstance(x, dict) else x for x in json.loads(BANK.read_text(encoding="utf-8"))]
     used = set(json.loads(USED.read_text(encoding="utf-8"))) if USED.exists() else set()
     service = re.compile(r"^(channel (created|photo|name|title|description)|.*(pinned|joined))", re.I)
-    fresh = [t for t in items if t not in used and 12 <= len(t) <= max_len and not service.match(t.strip())]
+    def incomplete(t):   # davomi ovoz/rasmda qolgan chala matnlar
+        t = t.strip()
+        return t.endswith((":", ",", "-", "—", "–")) or len(t.split()) < 3 or bool(re.search(r"davomi|продолжение|👇|⬇️", t, re.I))
+    fresh = [t for t in items if t not in used and 12 <= len(t) <= max_len
+             and not service.match(t.strip()) and not incomplete(t)]
     if not fresh:
         return None
     t = random.choice(fresh)
