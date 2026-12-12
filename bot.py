@@ -1,0 +1,160 @@
+"""
+Avtomatik iqtibos kanali.
+Har ishga tushganda: Gemini bilan yangi o'zbekcha iqtibos yozadi -> Telegram kanalga joylaydi.
+
+Kerakli GitHub Secrets:
+  TELEGRAM_BOT_TOKEN   - @BotFather bergan token
+  TELEGRAM_CHANNEL     - kanal manzili, masalan @mening_kanalim
+  GEMINI_API_KEY       - aistudio.google.com dan bepul kalit
+Ixtiyoriy:
+  GEMINI_MODEL         - standart: gemini-flash-latest
+  POST_KIND            - short | long (standart: short)
+"""
+import json
+import os
+import random
+import sys
+import time
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+HISTORY_FILE = Path(__file__).with_name("history.json")
+MAX_HISTORY = 300
+
+TOPICS = [
+    "sog'inch", "ayriliq", "jimgina sevish", "unutolmaslik", "kutish",
+    "tun va o'ylar", "eski xotiralar", "aytilmagan so'zlar", "yolg'izlik",
+    "qadrlash", "kech qolgan tushunish", "o'zgargan odamlar", "sadoqat",
+    "umid", "xotirjamlik istagi", "do'stlik", "ona va oila mehri", "yangi yil orzulari",
+]
+
+STYLE_EXAMPLES = """\
+- Ba'zan eng ko'p gapirgim kelgan odamga eng kam yozaman.
+- Sen ketding, lekin har kechasi o'sha ko'cha chiroqlari seni eslatadi.
+- Kel, hech narsa demaylik. Shunchaki jim o'tiraylik, bu ham yetadi.
+- Odamlar o'zgarmaydi deyishadi. Yo'q, o'zgarishadi. Faqat biz uchun emas.
+"""
+
+SHORT_PROMPT = """Sen o'zbek tilidagi mashhur Telegram va Instagram kanallari uchun his-tuyg'uli iqtiboslar yozadigan muallifsan.
+Mavzu: {topic}.
+
+Talablar:
+- Faqat o'zbek tilida, LOTIN yozuvida (o', g', sh, ch harflari to'g'ri bo'lsin).
+- 1-3 gap, ko'pi bilan 160 belgi.
+- Oddiy, samimiy, kundalik tilda. Balandparvoz so'zlar va she'riy qofiya kerak emas.
+- Ko'proq "sen", "biz", "men" deb murojaat qil: o'quvchi uni yaqin odamiga yuborgisi kelsin.
+- Mutlaqo yangi bo'lsin, mashhur iqtiboslarni ko'chirma.
+- Xeshteg, qo'shtirnoq, emoji, izoh YOZMA. Faqat iqtibosning o'zini qaytar.
+- Oxiriga ba'zan "..", "..)" yoki ")" qo'yish mumkin.
+
+Uslub namunalari (ularni takrorlama):
+{examples}
+Oldin yozilganlar (bularga o'xshatma):
+{recent}
+"""
+
+LONG_PROMPT = """Sen o'zbek tilidagi mashhur Telegram kanali uchun qisqa, his-tuyg'uli hikoyachalar yozadigan muallifsan.
+Mavzu: {topic}.
+
+Talablar:
+- Faqat o'zbek tilida, LOTIN yozuvida.
+- Birinchi shaxsda ("men"), 4-7 gap, 350-600 belgi.
+- Samimiy, oddiy tilda, aniq kichik detallar bilan (chiroq, telefon, ko'cha, choy, rasm...).
+- Oxirgi gap kuchli va eslab qolinadigan bo'lsin.
+- Mutlaqo yangi bo'lsin. Xeshteg, emoji, sarlavha, izoh YOZMA. Faqat matnni qaytar.
+
+Oldin yozilganlar (bularga o'xshatma):
+{recent}
+"""
+
+
+def load_history():
+    if HISTORY_FILE.exists():
+        try:
+            return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return []
+    return []
+
+
+def save_history(items):
+    HISTORY_FILE.write_text(
+        json.dumps(items[-MAX_HISTORY:], ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+
+
+def http_json(url, payload, retries=3):
+    data = json.dumps(payload).encode("utf-8")
+    last_err = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            last_err = f"HTTP {e.code}: {body[:400]}"
+            if e.code < 500 and e.code != 429:
+                break
+        except urllib.error.URLError as e:
+            last_err = str(e)
+        time.sleep(5 * (attempt + 1))
+    raise RuntimeError(last_err)
+
+
+def generate(kind, history):
+    key = os.environ["GEMINI_API_KEY"]
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+    recent = "\n".join(f"- {h['text'][:120]}" for h in history[-25:]) or "- (hali yo'q)"
+    topic = random.choice(TOPICS)
+    template = LONG_PROMPT if kind == "long" else SHORT_PROMPT
+    prompt = template.format(topic=topic, examples=STYLE_EXAMPLES, recent=recent)
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 2048},
+    }
+    existing = {h["text"] for h in history}
+    for _ in range(3):
+        out = http_json(url, payload)
+        try:
+            text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except (KeyError, IndexError):
+            raise RuntimeError(f"Gemini javobi kutilmagan: {json.dumps(out)[:400]}")
+        text = text.strip('"“”«» \n')
+        limit = 700 if kind == "long" else 220
+        if text and text not in existing and len(text) <= limit:
+            return text, topic
+    raise RuntimeError("Mos iqtibos yaratilmadi")
+
+
+def post_telegram(text):
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    channel = os.environ["TELEGRAM_CHANNEL"]
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    res = http_json(url, {"chat_id": channel, "text": text})
+    if not res.get("ok"):
+        raise RuntimeError(f"Telegram xatosi: {res}")
+    return res["result"]["message_id"]
+
+
+def main():
+    kind = os.environ.get("POST_KIND", "short").strip() or "short"
+    dry = "--dry-run" in sys.argv
+    history = load_history()
+    text, topic = generate(kind, history)
+    print(f"[{kind} | {topic}]\n{text}\n")
+    if dry:
+        print("Dry run: joylanmadi.")
+        return
+    msg_id = post_telegram(text)
+    history.append({"text": text, "kind": kind, "topic": topic, "msg_id": msg_id, "ts": int(time.time())})
+    save_history(history)
+    print(f"Joylandi, message_id={msg_id}")
+
+
+if __name__ == "__main__":
+    main()
