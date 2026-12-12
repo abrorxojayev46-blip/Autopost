@@ -90,6 +90,17 @@ def synthetic_background(dest_png: Path):
     img.save(dest_png)
 
 
+FAKE_TAGS = ("ai generated", "ai-generated", "generated", "ai art", "artificial intelligence", "midjourney",
+             "stable diffusion", "render", "3d", "cgi", "animation", "animated", "cartoon", "illustration",
+             "digital art", "fantasy", "loop", "motion graphics", "abstract")
+
+
+def is_real(hit) -> bool:
+    """Faqat kamerada olingan haqiqiy kadrlar: AI/3D/animatsiya teglari bo'lsa rad etamiz."""
+    tags = (hit.get("tags") or "").lower()
+    return not any(t in tags for t in FAKE_TAGS) and not hit.get("isAiGenerated")
+
+
 def pixabay_video(dest: Path) -> bool:
     key = os.environ.get("PIXABAY_API_KEY")
     if not key:
@@ -100,7 +111,7 @@ def pixabay_video(dest: Path) -> bool:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "autopost"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            hits = [h for h in json.loads(r.read()).get("hits", []) if h.get("duration", 0) >= 6]
+            hits = [h for h in json.loads(r.read()).get("hits", []) if h.get("duration", 0) >= 6 and is_real(h)]
         random.shuffle(hits)
         for h in hits:
             vids = [v for v in h.get("videos", {}).values() if v.get("url") and v.get("height", 0) >= 1080]

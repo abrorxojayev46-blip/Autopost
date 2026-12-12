@@ -39,7 +39,8 @@ def collect(n=8):
         url = ("https://pixabay.com/api/?" + urllib.parse.urlencode({
             "key": key, "q": q, "image_type": "photo", "safesearch": "true",
             "order": "popular", "per_page": 20, "min_width": 1200}))
-        hits = json.loads(get(url)).get("hits", [])
+        from reel import is_real
+        hits = [h for h in json.loads(get(url)).get("hits", []) if is_real(h)]
         random.shuffle(hits)
         for h in hits[:2]:
             try:
