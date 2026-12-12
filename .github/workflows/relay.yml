@@ -1,11 +1,9 @@
-name: Instagram relay
+name: Instagram qoralama
 
 on:
   schedule:
     - cron: "0 5 * * *"     # 10:00 Toshkent -> qoralama
     - cron: "0 11 * * *"    # 16:00 Toshkent -> qoralama
-    - cron: "17 * * * *"    # har soatda -> qaytarilgan videolarni Instagram'ga joylash
-    - cron: "0 3 * * 0"     # har yakshanba -> Instagram tokenini yangilash
   workflow_dispatch:
     inputs:
       task:

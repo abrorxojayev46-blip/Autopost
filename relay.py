@@ -77,8 +77,10 @@ def draft():
     video = make_reel(quote, out / "draft.mp4")
     msg = tg("sendVideo", {
         "chat_id": admin(), "supports_streaming": "true", "width": "1080", "height": "1920",
-        "caption": f"🎬 Yangi Reels qoralamasi\n\n«{quote}»\n\nMusiqa qo'shing va videoni shu xabarga REPLY qilib qaytaring."
+        "caption": "🎬 Yangi Reels. Instagram'da musiqa qo'shib joylang, caption pastda 👇"
     }, files={"video": video}, timeout=180)
+    # caption alohida xabar: bosib ushlab, "Copy" qilish oson bo'lsin
+    tg("sendMessage", {"chat_id": admin(), "text": make_caption(quote)})
     st = load_state()
     st["drafts"][str(msg["message_id"])] = {"quote": quote, "ts": int(time.time()), "posted": False}
     save_state(st)
