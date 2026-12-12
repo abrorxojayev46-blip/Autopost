@@ -4,7 +4,6 @@ on:
   schedule:
     - cron: "0 5 * * *"     # 10:00 Toshkent -> qoralama
     - cron: "0 11 * * *"    # 16:00 Toshkent -> qoralama
-    - cron: "0 16 * * *"    # 21:00 Toshkent -> qoralama
   workflow_dispatch:
     inputs:
       task:
@@ -37,7 +36,7 @@ jobs:
         run: |
           S="${{ github.event.schedule }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then T="${{ github.event.inputs.task }}"
-          elif [ "$S" = "0 5 * * *" ] || [ "$S" = "0 11 * * *" ] || [ "$S" = "0 16 * * *" ]; then T=draft
+          elif [ "$S" = "0 5 * * *" ] || [ "$S" = "0 11 * * *" ]; then T=draft
           elif [ "$S" = "0 3 * * 0" ]; then T=refresh
           else T=inbox; fi
           echo "task=$(echo $T | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"

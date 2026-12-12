@@ -268,8 +268,12 @@ def main():
     kind = (os.environ.get("POST_KIND", "short").strip() or "short").lower()
     dry = "--dry-run" in sys.argv
     history = load_history()
-    # kanal postlari har doim yangi (eski iqtiboslar faqat Instagram videolarida ishlatiladi)
-    text, topic = generate("short" if kind == "reel" else kind, history)
+    text = None
+    if kind == "reel":   # kanal videosi: eski (odam yozgan) iqtiboslardan, tugasa AI
+        from bank import take
+        text, topic = take(), "kanal"
+    if not text:
+        text, topic = generate("short" if kind == "reel" else kind, history)
     print(f"[{kind} | {topic}]\n{text}\n")
     if kind == "reel":
         os.environ["SILENT_REEL"] = "1"  # musiqani foydalanuvchi o'zi qo'shadi
