@@ -90,6 +90,53 @@ def synthetic_background(dest_png: Path):
     img.save(dest_png)
 
 
+def pixabay_video(dest: Path) -> bool:
+    key = os.environ.get("PIXABAY_API_KEY")
+    if not key:
+        return False
+    q = urllib.parse.quote(random.choice(PEXELS_QUERIES))
+    url = (f"https://pixabay.com/api/videos/?key={key}&q={q}&video_type=film"
+           f"&safesearch=true&per_page=50&order=popular")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "autopost"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            hits = [h for h in json.loads(r.read()).get("hits", []) if h.get("duration", 0) >= 6]
+        random.shuffle(hits)
+        for h in hits:
+            vids = [v for v in h.get("videos", {}).values() if v.get("url") and v.get("height", 0) >= 1080]
+            if not vids:
+                continue
+            best = min(vids, key=lambda v: v["height"])  # 1080p yetarli, tezroq yuklanadi
+            req2 = urllib.request.Request(best["url"], headers={"User-Agent": "autopost"})
+            with urllib.request.urlopen(req2, timeout=180) as r, open(dest, "wb") as f:
+                f.write(r.read())
+            print(f"Pixabay fon: {h.get('pageURL')}")
+            return True
+    except Exception as e:
+        print(f"Pixabay ishlamadi: {e}")
+    return False
+
+
+def own_clip(dest: Path) -> bool:
+    """assets/backgrounds/ ichiga o'zingiz yuklagan tungi videolar (eng yaxshisi)."""
+    folder = ROOT / "assets" / "backgrounds"
+    clips = sorted(folder.glob("*.mp4")) + sorted(folder.glob("*.mov")) if folder.exists() else []
+    if not clips:
+        return False
+    src = random.choice(clips)
+    dest.write_bytes(src.read_bytes())
+    print(f"O'z videongiz: {src.name}")
+    return True
+
+
+def background_video(dest: Path) -> bool:
+    sources = [own_clip, pixabay_video, pexels_video]
+    # o'z videolaringiz bo'lsa, yarim holatda ulardan foydalanamiz
+    if random.random() < 0.5:
+        sources = [pixabay_video, own_clip, pexels_video]
+    return any(src(dest) for src in sources)
+
+
 # ---------------------------------------------------------------- matn qatlami
 def wrap(text, font, max_w, draw):
     lines = []
@@ -186,12 +233,12 @@ def make_reel(text: str, out: Path):
         text_overlay(text, overlay)
         music = pick_music(tmp, dur)
         bg = tmp / "bg.mp4"
-        if pexels_video(bg):
+        if background_video(bg):
             bg_in = ["-stream_loop", "-1", "-i", str(bg)]
             bg_f = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                     "gblur=sigma=2.5,eq=brightness=-0.12:saturation=0.8,fps=30[bg]")
         elif os.environ.get("ALLOW_SYNTH_BG") != "1":
-            raise RuntimeError("Fon video topilmadi (PEXELS_API_KEY yo'q yoki Pexels ishlamadi)")
+            raise RuntimeError("Fon video topilmadi (PIXABAY_API_KEY yo'q yoki ishlamadi)")
         else:
             png = tmp / "bg.png"
             synthetic_background(png)
