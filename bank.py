@@ -19,6 +19,24 @@ CYR = {
 }
 
 
+RU_WORDS = {"и", "не", "что", "мы", "ты", "я", "это", "как", "но", "он", "она", "мне", "тебя", "меня", "все",
+            "всё", "так", "был", "была", "если", "когда", "только", "для", "его", "её", "нет", "да", "же", "бы",
+            "уже", "вот", "ещё", "еще", "очень", "просто", "тебе", "себя", "нас", "вас", "они", "этот", "любовь"}
+
+
+def is_russian(text):
+    """Ruscha matnmi? (o'zbek kirillida ў/қ/ғ/ҳ bo'ladi, ruschada ы/щ va ruscha so'zlar)."""
+    low = text.lower()
+    if not re.search(r"[а-яё]", low):
+        return False
+    if re.search(r"[ўқғҳ]", low):
+        return False
+    words = re.findall(r"[а-яё]+", low)
+    ru_hits = sum(w in RU_WORDS for w in words) + 2 * len(re.findall(r"[ыщ]", low))
+    endings = sum(w.endswith(("ые", "ая", "ой", "ого", "ему", "ться", "ются", "ешь", "ишь")) for w in words)
+    return ru_hits + endings >= 2 or (len(words) <= 4 and ru_hits + endings >= 1)
+
+
 def to_latin(text):
     """O'zbek kirill -> lotin (videodagi shriftlar va bir xil ko'rinish uchun)."""
     if not re.search(r"[А-Яа-яЁёЎўҚқҒғҲҳ]", text):
@@ -61,7 +79,8 @@ def take(max_len=220):
         t = t.strip()
         return t.endswith((":", ",", "-", "—", "–")) or len(t.split()) < 3 or bool(re.search(r"davomi|продолжение|👇|⬇️", t, re.I))
     fresh = [t for t in items if t not in used and 12 <= len(t) <= max_len
-             and not service.match(t.strip()) and not incomplete(t)]
+             and not service.match(t.strip()) and not incomplete(t) and not is_russian(t)
+             and not re.search(r"[\u0600-\u06FF]", t)]          # arabcha matnlar ham o'tkaziladi
     if not fresh:
         return None
     t = random.choice(fresh)
