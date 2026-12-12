@@ -128,10 +128,15 @@ def gemini(prompt, temperature=0.7, max_tokens=1024, lite=False):
     last = None
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+        cfg = {"temperature": temperature, "maxOutputTokens": max_tokens, "thinkingConfig": {"thinkingBudget": 0}}
         try:
-            out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}],
-                                  "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens,
-                                                       "thinkingConfig": {"thinkingBudget": 0}}})
+            try:
+                out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg})
+            except RuntimeError as e:
+                if "HTTP 400" not in str(e):
+                    raise
+                cfg.pop("thinkingConfig")          # ba'zi modellar bu sozlamani qabul qilmaydi
+                out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg})
         except RuntimeError as e:
             last = e
             if "429" in str(e) or "404" in str(e):
