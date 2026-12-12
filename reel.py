@@ -237,8 +237,8 @@ def pick_music(tmp: Path, seconds: float):
         print(f"Musiqa: {track.name} ({start:.0f}s dan)")
         return track, start
     p = tmp / "music.wav"
-    from music import write_wav
-    style = write_wav(p, seconds)
+    from music import write_dark_wav
+    style = write_dark_wav(p, seconds)
     print(f"Musiqa: sintez ({style})")
     return p, 0.0
 
