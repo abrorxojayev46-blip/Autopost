@@ -49,17 +49,11 @@ def scene_for(text):
     key = os.environ.get("GEMINI_API_KEY")
     if key and text:
         try:
-            from bot import http_json
+            from bot import gemini
             listing = "\n".join(f"{i}. {s}" for i, s in enumerate(SCENES))
             prompt = (f"Iqtibos: {text}\n\nBu iqtibos uchun Instagram Reels fon videosi tanlash kerak. "
                       f"Kayfiyati va mazmuniga eng mos sahna raqamini tanla. Faqat bitta raqam yoz.\n{listing}")
-            model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-            out = http_json(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
-                            {"contents": [{"parts": [{"text": prompt}]}],
-                             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 200,
-                                                  "thinkingConfig": {"thinkingBudget": 0}}})
-            parts = out.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            m = re.search(r"\d+", parts[0].get("text", "")) if parts else None
+            m = re.search(r"\d+", gemini(prompt, temperature=0.3, max_tokens=200, lite=True))
             if m and int(m.group()) < len(SCENES):
                 print(f"AI tanlagan sahna: {SCENES[int(m.group())]}")
                 return SCENES[int(m.group())]

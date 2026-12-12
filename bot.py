@@ -118,6 +118,33 @@ def pick_topic():
     return random.choices(TOPICS, weights=ws, k=1)[0]
 
 
+LITE_MODEL = os.environ.get("GEMINI_LITE_MODEL", "gemini-flash-lite-latest")   # katta bepul limit
+
+
+def gemini(prompt, temperature=0.7, max_tokens=1024, lite=False):
+    """Gemini'ga so'rov. Asosiy model limiti tugasa (429), avtomatik Lite modelga o'tadi."""
+    key = os.environ["GEMINI_API_KEY"]
+    models = [LITE_MODEL] if lite else [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), LITE_MODEL]
+    last = None
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+        try:
+            out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}],
+                                  "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens,
+                                                       "thinkingConfig": {"thinkingBudget": 0}}})
+        except RuntimeError as e:
+            last = e
+            if "429" in str(e) or "404" in str(e):
+                print(f"{model} ishlamadi ({str(e)[:60]}), keyingi model...")
+                continue
+            raise
+        parts = out.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        if parts and parts[0].get("text"):
+            return parts[0]["text"].strip()
+        last = RuntimeError(f"Bo'sh javob: {json.dumps(out)[:300]}")
+    raise last
+
+
 def load_history():
     if HISTORY_FILE.exists():
         try:
@@ -177,21 +204,13 @@ Iqtibos:
 
 def edit_quote(text):
     """Ikkinchi bosqich: AI muharrir tekshiradi. Tuzatilgan matn yoki None (rad etildi) qaytaradi."""
-    key = os.environ["GEMINI_API_KEY"]
-    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-    out = http_json(url, {"contents": [{"parts": [{"text": EDITOR_PROMPT.format(text=text)}]}],
-                          "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1024,
-                                               "thinkingConfig": {"thinkingBudget": 0}}})
-    res = out["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"“”«» \n')
+    res = gemini(EDITOR_PROMPT.format(text=text), temperature=0.2, max_tokens=1024, lite=True).strip('"“”«» \n')
     if not res or res.upper().startswith("RAD"):
         return None
     return res
 
 
 def generate(kind, history):
-    key = os.environ["GEMINI_API_KEY"]
-    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
     recent = "\n".join(f"- {h['text'][:120]}" for h in history[-25:]) or "- (hali yo'q)"
     topic = pick_topic()
     template = LONG_PROMPT if kind == "long" else SHORT_PROMPT
@@ -200,19 +219,9 @@ def generate(kind, history):
                                         "- 2-4 gap, 180-320 belgi. Bu HIKOYA EMAS, bitta chuqur fikrli kattaroq iqtibos.")
     prompt = template.format(topic=topic, examples=style_examples(), recent=recent)
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 2048,
-                             "thinkingConfig": {"thinkingBudget": 0}},
-    }
     existing = {h["text"] for h in history}
     for _ in range(4):
-        out = http_json(url, payload)
-        try:
-            text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except (KeyError, IndexError):
-            raise RuntimeError(f"Gemini javobi kutilmagan: {json.dumps(out)[:400]}")
+        text = gemini(prompt, temperature=1.0, max_tokens=2048)
         text = text.strip('"“”«» \n')
         try:
             edited = edit_quote(text)
@@ -233,16 +242,10 @@ def generate(kind, history):
 
 def translate_en(text):
     """Iqtibosni tabiiy, his-tuyg'uli ingliz tiliga o'giradi (Instagram caption uchun)."""
-    key = os.environ["GEMINI_API_KEY"]
-    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
     prompt = ("Translate this Uzbek quote into natural, emotional English, as it would appear "
               "in a popular sad-quotes Instagram caption. Keep it short and keep the ending "
               "punctuation style (.. or ..) ). Return ONLY the translation, no quotes or notes.\n\n" + text)
-    out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512,
-                                               "thinkingConfig": {"thinkingBudget": 0}}})
-    return out["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"“”')
+    return gemini(prompt, temperature=0.4, max_tokens=512, lite=True).strip('"“”')
 
 
 def post_telegram(text):
