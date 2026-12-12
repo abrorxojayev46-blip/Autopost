@@ -165,7 +165,7 @@ def post_telegram_video(path, caption=""):
 
 
 def main():
-    kind = os.environ.get("POST_KIND", "short").strip() or "short"
+    kind = (os.environ.get("POST_KIND", "short").strip() or "short").lower()
     dry = "--dry-run" in sys.argv
     history = load_history()
     text, topic = generate("short" if kind == "reel" else kind, history)
