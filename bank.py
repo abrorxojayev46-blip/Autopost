@@ -54,7 +54,7 @@ def take(max_len=220):
     ensure_bank()
     if not BANK.exists():
         return None
-    items = json.loads(BANK.read_text(encoding="utf-8"))
+    items = [x["text"] if isinstance(x, dict) else x for x in json.loads(BANK.read_text(encoding="utf-8"))]
     used = set(json.loads(USED.read_text(encoding="utf-8"))) if USED.exists() else set()
     fresh = [t for t in items if t not in used and len(t) <= max_len]
     if not fresh:

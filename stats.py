@@ -104,7 +104,7 @@ def build_style_examples(force=False):
             continue
         if re.search(r"https?://|t\.me/|@\w|reklama|promo|aksiya|chegirma|kod", t, re.I):
             continue   # reklama va havolalarni olmaymiz
-        good.append(t)
+        good.append({"text": t, "views": p.get("views", 0), "reactions": p.get("reactions", 0)})
     if good:
         STYLE.write_text(json.dumps(good, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Uslub namunalari: {len(good)} ta")

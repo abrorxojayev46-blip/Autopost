@@ -29,15 +29,24 @@ TOPICS = [
     "umid", "xotirjamlik istagi", "do'stlik", "ona va oila mehri", "yangi yil orzulari",
 ]
 
-def style_examples(n=12):
-    """Kanaldagi odam yozgan eski postlardan tasodifiy namunalar (stats.py yig'adi)."""
+def style_examples(n=20):
+    """Kanaldagi odam yozgan eski postlardan namunalar. Ko'p ko'rilgan/yoqqanlar ko'proq tanlanadi."""
     f = Path(__file__).with_name("style_examples.json")
     if f.exists():
         try:
-            items = json.loads(f.read_text(encoding="utf-8"))
+            raw = json.loads(f.read_text(encoding="utf-8"))
+            items = [x if isinstance(x, dict) else {"text": x, "views": 0, "reactions": 0} for x in raw]
+            items = [x for x in items if len(x["text"]) <= 300]
             if len(items) >= 5:
-                return "\n".join("- " + t.replace("\n", " ") for t in random.sample(items, min(n, len(items))))
-        except json.JSONDecodeError:
+                k = min(n, len(items))
+                w = [1 + x.get("views", 0) + 20 * x.get("reactions", 0) for x in items]
+                picked, pool, ws = [], items[:], w[:]
+                for _ in range(k):                     # og'irlikli, takrorsiz tanlash
+                    i = random.choices(range(len(pool)), weights=ws, k=1)[0]
+                    picked.append(pool.pop(i)["text"]); ws.pop(i)
+                from bank import to_latin
+                return "\n".join("- " + to_latin(t).replace("\n", " ") for t in picked)
+        except (json.JSONDecodeError, KeyError):
             pass
     return STYLE_EXAMPLES
 
@@ -70,7 +79,9 @@ Talablar:
   chiqarish ("demak", "shuning uchun"), inglizchadan tarjimaga o'xshagan ibora.
 - Bitta his, bitta lahza. Hammasini tushuntirib berma, nimadir aytilmay qolsin.
 
-Aynan shu odamlar yozgan uslubda yoz (lekin ularni takrorlama va ko'chirma):
+Quyidagilar shu kanalning eng yaxshi postlari. Ularning ovozini, so'z tanlashini, ohangini, uzunligini
+va mavzularini diqqat bilan o'rgan va AYNAN SHUNDAY yoz. Shu kanal muallifi yozgandek bo'lsin.
+Ularni so'zma-so'z takrorlama va ko'chirma, lekin ruhi bir xil bo'lsin:
 {examples}
 Oldin yozilganlar (bularga o'xshatma):
 {recent}
