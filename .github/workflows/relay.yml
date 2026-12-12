@@ -63,6 +63,7 @@ jobs:
         run: |
           if [ "${{ steps.task.outputs.task }}" = "refresh" ]; then python ig.py refresh
           elif [ "${{ steps.task.outputs.task }}" = "avatar" ]; then python avatar.py
+          elif [ "${{ steps.task.outputs.task }}" = "reset" ]; then python relay.py reset
           else python relay.py ${{ steps.task.outputs.task }}; fi
 
       - name: Holatni saqlash

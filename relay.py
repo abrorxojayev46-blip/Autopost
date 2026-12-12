@@ -203,6 +203,14 @@ def cleanup():
         print(f"Admin'ga yozib bo'lmadi (botga /start yozilganmi?): {e}")
 
 
+def reset():
+    """Botga qo'shilgan tavsif va buyruqlarni olib tashlaydi."""
+    tg("deleteMyCommands", {})
+    tg("setMyDescription", {"description": ""})
+    tg("setMyShortDescription", {"short_description": ""})
+    print("Bot sozlamalari tozalandi")
+
+
 if __name__ == "__main__":
     (ROOT / "out").mkdir(exist_ok=True)
-    {"draft": draft, "inbox": inbox, "cleanup": cleanup}[sys.argv[1]]()
+    {"draft": draft, "inbox": inbox, "cleanup": cleanup, "reset": reset}[sys.argv[1]]()
