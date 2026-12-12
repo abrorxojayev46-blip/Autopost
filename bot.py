@@ -43,6 +43,8 @@ Talablar:
 - Faqat o'zbek tilida, LOTIN yozuvida (o', g', sh, ch harflari to'g'ri bo'lsin).
 - 1-3 gap, ko'pi bilan 160 belgi.
 - Oddiy, samimiy, kundalik tilda. Balandparvoz so'zlar va she'riy qofiya kerak emas.
+- Bitta aniq fikr bo'lsin. Har bir gap oldingisini davom ettirsin, mantiqan bog'liq bo'lsin.
+- O'zbekcha grammatikaga qat'iy rioya qil, tarjimaga o'xshagan iboralar ishlatma.
 - Ko'proq "sen", "biz", "men" deb murojaat qil: o'quvchi uni yaqin odamiga yuborgisi kelsin.
 - Mutlaqo yangi bo'lsin, mashhur iqtiboslarni ko'chirma.
 - Xeshteg, qo'shtirnoq, emoji, izoh YOZMA. Faqat iqtibosning o'zini qaytar.
@@ -123,6 +125,36 @@ def http_json(url, payload, retries=3):
     raise RuntimeError(last_err)
 
 
+EDITOR_PROMPT = """Sen tajribali o'zbek tili muharririsan. Quyidagi iqtibos Telegram/Instagram uchun yozilgan.
+
+Qattiq tekshir:
+1. Grammatika va qo'shimchalar to'g'rimi (masalan "qaytmaydiganingni" emas "qaytmasligingni")?
+2. Gaplar bir-biriga mantiqan bog'langanmi, fikr oxirigacha tushunarli va aniqmi?
+3. O'zbekcha tabiiy, odamlar haqiqatan shunday gapiradimi (tarjimaga o'xshamasin)?
+4. Kayfiyati bir xilmi, oxirgi gap kuchli yakunlaydimi?
+
+Javob formati (faqat bittasi):
+- Iqtibos mukammal bo'lsa yoki kichik tuzatish yetarli bo'lsa: faqat tayyor, tuzatilgan iqtibosning o'zini yoz (lotin yozuvida, izohsiz).
+- Ma'nosi chalkash, mantiqsiz yoki tuzatib bo'lmaydigan bo'lsa: faqat RAD so'zini yoz.
+
+Iqtibos:
+{text}"""
+
+
+def edit_quote(text):
+    """Ikkinchi bosqich: AI muharrir tekshiradi. Tuzatilgan matn yoki None (rad etildi) qaytaradi."""
+    key = os.environ["GEMINI_API_KEY"]
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    out = http_json(url, {"contents": [{"parts": [{"text": EDITOR_PROMPT.format(text=text)}]}],
+                          "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1024,
+                                               "thinkingConfig": {"thinkingBudget": 0}}})
+    res = out["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"“”«» \n')
+    if not res or res.upper().startswith("RAD"):
+        return None
+    return res
+
+
 def generate(kind, history):
     key = os.environ["GEMINI_API_KEY"]
     model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
@@ -138,13 +170,24 @@ def generate(kind, history):
                              "thinkingConfig": {"thinkingBudget": 0}},
     }
     existing = {h["text"] for h in history}
-    for _ in range(3):
+    for _ in range(4):
         out = http_json(url, payload)
         try:
             text = out["candidates"][0]["content"]["parts"][0]["text"].strip()
         except (KeyError, IndexError):
             raise RuntimeError(f"Gemini javobi kutilmagan: {json.dumps(out)[:400]}")
         text = text.strip('"“”«» \n')
+        try:
+            edited = edit_quote(text)
+        except Exception as e:  # muharrir ishlamasa, asl matn bilan davom etamiz
+            print(f"Muharrir ishlamadi: {e}")
+            edited = text
+        if edited is None:
+            print(f"Muharrir rad etdi: {text}")
+            continue
+        if edited != text:
+            print(f"Muharrir tuzatdi:\n  oldin: {text}\n  keyin: {edited}")
+        text = edited
         limit = 700 if kind == "long" else 220
         if text and text not in existing and len(text) <= limit:
             return text, topic
