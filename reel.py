@@ -13,6 +13,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,49 @@ FONTS = [  # (fayl, o'lcham koeffitsienti) - har safar tasodifiy tanlanadi
 ]
 FONT_WM = ROOT / "assets" / "Inter-Regular.otf"
 WATERMARK = os.environ.get("WATERMARK", "@just_pathetic")
+
+SCENES = [  # raqobatchi kanallardagi kabi kayfiyatli, real sahnalar (Pixabay qidiruv so'zlari)
+    "rain window night", "night city street lights", "car driving night city", "street lamp night",
+    "man walking alone night", "night sky moon clouds", "dark clouds sunset", "city skyline night",
+    "snow falling night street", "night highway driving", "apartment windows night", "empty street night",
+    "hand holding cup coffee", "train window night", "ocean waves night", "candle flame dark",
+]
+MOOD_TAGS = ("night", "dark", "rain", "evening", "light", "lights", "lonely", "alone", "street", "window",
+             "moon", "sunset", "dusk", "city", "snow", "fog", "car", "road", "clouds", "candle", "coffee", "lamp")
+
+
+def scene_for(text):
+    """Gemini iqtibosni o'qib, unga eng mos sahnani tanlaydi. Ishlamasa - tasodifiy."""
+    key = os.environ.get("GEMINI_API_KEY")
+    if key and text:
+        try:
+            from bot import http_json
+            listing = "\n".join(f"{i}. {s}" for i, s in enumerate(SCENES))
+            prompt = (f"Iqtibos: {text}\n\nBu iqtibos uchun Instagram Reels fon videosi tanlash kerak. "
+                      f"Kayfiyati va mazmuniga eng mos sahna raqamini tanla. Faqat bitta raqam yoz.\n{listing}")
+            model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+            out = http_json(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
+                            {"contents": [{"parts": [{"text": prompt}]}],
+                             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 10,
+                                                  "thinkingConfig": {"thinkingBudget": 0}}})
+            m = re.search(r"\d+", out["candidates"][0]["content"]["parts"][0]["text"])
+            if m and int(m.group()) < len(SCENES):
+                return SCENES[int(m.group())]
+        except Exception as e:
+            print(f"Sahna tanlanmadi: {e}")
+    return random.choice(SCENES)
+
+
+def mean_luma(path: Path) -> float:
+    """Videoning o'rtasidagi kadr yorug'ligi (0-255)."""
+    try:
+        out = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", "2", "-i", str(path), "-frames:v", "1",
+                              "-vf", "scale=64:-1,format=gray", "-f", "rawvideo", "-"],
+                             capture_output=True, check=True, timeout=60).stdout
+        return sum(out) / max(1, len(out))
+    except Exception:
+        return 0.0
+
 
 PEXELS_QUERIES = [
     "night city lights", "rain window night", "street lights night",
@@ -101,27 +145,34 @@ def is_real(hit) -> bool:
     return not any(t in tags for t in FAKE_TAGS) and not hit.get("isAiGenerated")
 
 
-def pixabay_video(dest: Path) -> bool:
+def pixabay_video(dest: Path, scene: str = None) -> bool:
     key = os.environ.get("PIXABAY_API_KEY")
     if not key:
         return False
-    q = urllib.parse.quote(random.choice(PEXELS_QUERIES))
-    url = (f"https://pixabay.com/api/videos/?key={key}&q={q}&video_type=film"
-           f"&safesearch=true&per_page=50&order=popular")
+    scene = scene or random.choice(SCENES)
+    url = (f"https://pixabay.com/api/videos/?key={key}&q={urllib.parse.quote(scene)}&video_type=film"
+           f"&safesearch=true&per_page=50&order=relevance")
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "autopost"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            hits = [h for h in json.loads(r.read()).get("hits", []) if h.get("duration", 0) >= 6 and is_real(h)]
-        random.shuffle(hits)
-        for h in hits:
+            hits = [h for h in json.loads(r.read()).get("hits", [])
+                    if h.get("duration", 0) >= 6 and is_real(h)
+                    and any(t in (h.get("tags") or "").lower() for t in MOOD_TAGS)]
+        top = hits[:15]                                  # eng mos 15 tadan tasodifiy (har safar boshqacha)
+        random.shuffle(top)
+        for h in top[:5]:
             vids = [v for v in h.get("videos", {}).values() if v.get("url") and v.get("height", 0) >= 1080]
             if not vids:
                 continue
-            best = min(vids, key=lambda v: v["height"])  # 1080p yetarli, tezroq yuklanadi
+            best = min(vids, key=lambda v: v["height"])
             req2 = urllib.request.Request(best["url"], headers={"User-Agent": "autopost"})
             with urllib.request.urlopen(req2, timeout=180) as r, open(dest, "wb") as f:
                 f.write(r.read())
-            print(f"Pixabay fon: {h.get('pageURL')}")
+            luma = mean_luma(dest)
+            if luma > 115:                               # juda yorug'/kunduzgi - kayfiyatga to'g'ri kelmaydi
+                print(f"Juda yorug' ({luma:.0f}), boshqasi: {h.get('pageURL')}")
+                continue
+            print(f"Pixabay fon [{scene}] yorug'lik {luma:.0f}: {h.get('pageURL')}")
             return True
     except Exception as e:
         print(f"Pixabay ishlamadi: {e}")
@@ -140,12 +191,11 @@ def own_clip(dest: Path) -> bool:
     return True
 
 
-def background_video(dest: Path) -> bool:
-    sources = [own_clip, pixabay_video, pexels_video]
-    # o'z videolaringiz bo'lsa, yarim holatda ulardan foydalanamiz
-    if random.random() < 0.5:
-        sources = [pixabay_video, own_clip, pexels_video]
-    return any(src(dest) for src in sources)
+def background_video(dest: Path, text: str = "") -> bool:
+    if random.random() < 0.5 and own_clip(dest):        # o'z videolaringiz bo'lsa, yarim holatda ulardan
+        return True
+    scene = scene_for(text)
+    return pixabay_video(dest, scene) or pixabay_video(dest, scene) or own_clip(dest) or pexels_video(dest)
 
 
 # ---------------------------------------------------------------- matn qatlami
@@ -267,7 +317,7 @@ def make_reel(text: str, out: Path):
         else:
             music, music_start = pick_music(tmp, dur)
         bg = tmp / "bg.mp4"
-        if background_video(bg):
+        if background_video(bg, text):
             bg_in = ["-stream_loop", "-1", "-i", str(bg)]
             bg_f = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                     "gblur=sigma=2.5,eq=brightness=-0.12:saturation=0.8,fps=30[bg]")
