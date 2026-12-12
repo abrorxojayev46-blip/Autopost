@@ -26,7 +26,10 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).parent
 W, H = 1080, 1920
-FONT = ROOT / "assets" / "Inter-SemiBold.otf"
+FONTS = [  # (fayl, o'lcham koeffitsienti) - har safar tasodifiy tanlanadi
+    (ROOT / "assets" / "CrimsonText-SemiBoldItalic.ttf", 1.18),
+    (ROOT / "assets" / "Cardo-Italic.ttf", 1.10),
+]
 FONT_WM = ROOT / "assets" / "Inter-Regular.otf"
 WATERMARK = os.environ.get("WATERMARK", "@just_pathetic")
 
@@ -107,9 +110,10 @@ def wrap(text, font, max_w, draw):
 def text_overlay(text: str, dest: Path):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    size = 52 if len(text) < 120 else 44 if len(text) < 260 else 38
-    font = ImageFont.truetype(str(FONT), size)
-    lines = wrap(text, font, 800, d)
+    font_path, k = random.choice(FONTS)
+    size = int((52 if len(text) < 120 else 44 if len(text) < 260 else 38) * k)
+    font = ImageFont.truetype(str(font_path), size)
+    lines = wrap(text, font, 820, d)
     lh = int(size * 1.32)
     y0 = int(H * 0.42) - (len(lines) * lh) // 2
 
@@ -185,7 +189,9 @@ def make_reel(text: str, out: Path):
         if pexels_video(bg):
             bg_in = ["-stream_loop", "-1", "-i", str(bg)]
             bg_f = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                    "eq=brightness=-0.10:saturation=0.75,fps=30[bg]")
+                    "gblur=sigma=2.5,eq=brightness=-0.12:saturation=0.8,fps=30[bg]")
+        elif os.environ.get("ALLOW_SYNTH_BG") != "1":
+            raise RuntimeError("Fon video topilmadi (PEXELS_API_KEY yo'q yoki Pexels ishlamadi)")
         else:
             png = tmp / "bg.png"
             synthetic_background(png)

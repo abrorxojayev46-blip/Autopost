@@ -174,8 +174,12 @@ def main():
         from reel import make_reel
         out = Path(__file__).with_name("out")
         out.mkdir(exist_ok=True)
-        video = make_reel(text, out / "reel.mp4")
-        (out / "caption.txt").write_text(text, encoding="utf-8")
+        try:
+            video = make_reel(text, out / "reel.mp4")
+            (out / "caption.txt").write_text(text, encoding="utf-8")
+        except Exception as e:
+            print(f"Reel yasalmadi, oddiy post joylanadi: {e}")
+            kind = "short"
     if dry:
         print("Dry run: joylanmadi.")
         return
