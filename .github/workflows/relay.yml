@@ -9,7 +9,11 @@ on:
     inputs:
       task:
         description: "draft, inbox, refresh yoki cleanup"
-        default: "inbox"
+        default: "draft"
+      quote:
+        description: "Ixtiyoriy: video uchun o'z matningiz (bo'sh qolsa AI yozadi)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -54,6 +58,7 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          QUOTE: ${{ github.event.inputs.quote }}
           NEW_BOT_NAME: ${{ vars.NEW_BOT_NAME }}
         run: |
           if [ "${{ steps.task.outputs.task }}" = "refresh" ]; then python ig.py refresh

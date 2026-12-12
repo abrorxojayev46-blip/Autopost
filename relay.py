@@ -73,7 +73,11 @@ def draft():
     from reel import make_reel
     os.environ["SILENT_REEL"] = "1"
     history = bot.load_history()
-    quote, topic = bot.generate("short", history)
+    manual = os.environ.get("QUOTE", "").strip()
+    if manual:
+        quote, topic = manual, "qo'lda"
+    else:
+        quote, topic = bot.generate("short", history)
     out = ROOT / "out"; out.mkdir(exist_ok=True)
     video = make_reel(quote, out / "draft.mp4")
     msg = tg("sendVideo", {
