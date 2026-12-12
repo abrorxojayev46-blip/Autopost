@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: autopost
@@ -17,15 +18,27 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Limit (faqat 2 ta video)
+        id: limit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/burst.yml/runs?status=success" --jq '.total_count')
+          echo "Oldingi muvaffaqiyatli: $n"
+          if [ "$n" -ge 2 ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; else echo "skip=0" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.limit.outputs.skip == '0'
+        uses: actions/checkout@v4
+      - if: steps.limit.outputs.skip == '0'
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Kutubxonalar
+        if: steps.limit.outputs.skip == '0'
         run: |
           pip install -q numpy pillow scipy cryptography
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       - name: Qoralama
+        if: steps.limit.outputs.skip == '0'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
@@ -33,7 +46,7 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python relay.py draft
       - name: Saqlash
-        if: always()
+        if: always() && steps.limit.outputs.skip == '0'
         run: |
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
