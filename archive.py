@@ -61,12 +61,27 @@ def notify(text):
         tg("sendMessage", {"chat_id": int(admin), "text": text})
 
 
+def latest_id():
+    """Kanaldagi eng oxirgi post raqami (ochiq t.me/s sahifasidan)."""
+    import re
+    name = os.environ["TELEGRAM_CHANNEL"].lstrip("@")
+    req = urllib.request.Request(f"https://t.me/s/{name}", headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        ids = [int(x) for x in re.findall(r'data-post="[^/"]+/(\d+)"', r.read().decode("utf-8", "replace"))]
+    return max(ids) if ids else MAX_ID
+
+
 def backup():
     m = load()
     ch, dst = os.environ["TELEGRAM_CHANNEL"], os.environ["BACKUP_CHAT"]
+    try:
+        upto = max(MAX_ID, latest_id())
+    except Exception as e:
+        print(f"Oxirgi post raqamini aniqlab bo'lmadi: {e}"); upto = m.get("upto", MAX_ID)
+    m["upto"] = upto; save(m)
     done_ids = set(map(int, m["copied"])) | set(m["missing"])
     started = time.time()
-    for mid in range(1, MAX_ID + 1):
+    for mid in range(1, upto + 1):
         if mid in done_ids:
             continue
         if time.time() - started > 40 * 60:                     # bitta run 40 daqiqadan oshmasin
@@ -81,7 +96,7 @@ def backup():
             m["copied"][str(mid)] = res["message_id"]
         save(m)
         time.sleep(3.2)                                          # kanalga daqiqasiga ~20 xabar chegarasi
-    left = MAX_ID - len(m["copied"]) - len(m["missing"])
+    left = upto - len(m["copied"]) - len(m["missing"])
     msg = (f"💾 Zaxira: {len(m['copied'])} ta post nusxalandi, {len(m['missing'])} ta bo'sh/xizmat xabari o'tkazildi."
            + (f" Yana {left} ta qoldi, workflow'ni qayta ishga tushiring." if left > 0 else " ✅ Zaxira tugadi."))
     print(msg); notify(msg)
@@ -89,10 +104,18 @@ def backup():
 
 def wipe():
     m = load()
-    if MAX_ID - len(m["copied"]) - len(m["missing"]) > 0:
+    upto = m.get("upto", MAX_ID)
+    try:
+        if latest_id() > upto:
+            raise RuntimeError("Zaxiradan keyin kanalga yangi post qo'shilgan. Avval 'backup' ni yana bir marta bajaring")
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
+    if upto - len(m["copied"]) - len(m["missing"]) > 0:
         raise RuntimeError("Zaxira hali tugamagan, avval 'backup' ni oxirigacha bajaring")
     ch = os.environ["TELEGRAM_CHANNEL"]
-    upto = int(os.environ.get("WIPE_UPTO", str(MAX_ID + 300)))   # bot postlari ham
+    upto = int(os.environ.get("WIPE_UPTO", str(upto + 50)))
     deleted_calls = 0
     for start in range(1, upto + 1, 100):
         ids = list(range(start, min(start + 100, upto + 1)))
