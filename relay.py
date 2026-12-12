@@ -111,7 +111,7 @@ def inbox():
         media = m.get("video") or (m.get("document") if str(m.get("document", {}).get("mime_type", "")).startswith("video") else None)
         if not media:
             if m.get("text", "").startswith("/start"):
-                tg("sendMessage", {"chat_id": me, "text": "Salom! Men har kuni sizga Reels qoralamasini yuboraman. "
+                tg("sendMessage", {"chat_id": me, "reply_markup": {"remove_keyboard": True}, "text": "Salom! Men har kuni sizga Reels qoralamasini yuboraman. "
                                                          "Musiqa qo'shib, reply qilib qaytarsangiz, Instagram'ga joylayman."})
             continue
         if media.get("file_size", 0) > 20 * 1024 * 1024:
@@ -169,7 +169,8 @@ def cleanup():
     me = tg("getMe")
     print(f"Tozalandi: @{me.get('username')} ({me.get('first_name')})")
     try:
-        tg("sendMessage", {"chat_id": admin(), "text": "🧹 Botning eski ombor sozlamalari o'chirildi. Endi u faqat Reels uchun ishlaydi."})
+        tg("sendMessage", {"chat_id": admin(), "reply_markup": {"remove_keyboard": True},
+                           "text": "🧹 Botning eski ombor sozlamalari va tugmalari o'chirildi. Endi u faqat Reels uchun ishlaydi."})
     except Exception as e:
         print(f"Admin'ga yozib bo'lmadi (botga /start yozilganmi?): {e}")
 
