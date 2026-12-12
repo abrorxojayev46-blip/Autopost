@@ -6,7 +6,6 @@ on:
     - cron: "30 17 * * *"   # 22:30 Toshkent  -> kanal uchun video (egasiga)
     - cron: "30 13 * * *"   # 18:30 Toshkent  -> kanal uchun video (egasiga)
     - cron: "30 15 * * *"   # 20:30 Toshkent  -> uzun hikoya (kanalga)
-    - cron: "0 8 * * *"     # 13:00 Toshkent  -> qisqa iqtibos (kanalga)
     - cron: "1 19 * * *"    # 00:01 Toshkent  -> qisqa iqtibos (kanalga)
   workflow_dispatch:
     inputs:
