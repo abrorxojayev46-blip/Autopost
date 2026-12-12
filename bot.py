@@ -69,6 +69,21 @@ Oldin yozilganlar (bularga o'xshatma):
 """
 
 
+def pick_topic():
+    """Yaxshi natija bergan mavzular ko'proq tanlanadi, lekin 25% holatda yangi narsa sinab ko'riladi."""
+    wf = Path(__file__).with_name("topic_weights.json")
+    weights = {}
+    if wf.exists():
+        try:
+            weights = json.loads(wf.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    if not weights or random.random() < 0.25:
+        return random.choice(TOPICS)
+    ws = [max(0.05, weights.get(t, 1.0)) ** 2 for t in TOPICS]
+    return random.choices(TOPICS, weights=ws, k=1)[0]
+
+
 def load_history():
     if HISTORY_FILE.exists():
         try:
@@ -108,7 +123,7 @@ def generate(kind, history):
     key = os.environ["GEMINI_API_KEY"]
     model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
     recent = "\n".join(f"- {h['text'][:120]}" for h in history[-25:]) or "- (hali yo'q)"
-    topic = random.choice(TOPICS)
+    topic = pick_topic()
     template = LONG_PROMPT if kind == "long" else SHORT_PROMPT
     prompt = template.format(topic=topic, examples=STYLE_EXAMPLES, recent=recent)
 
