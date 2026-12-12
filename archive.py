@@ -119,7 +119,7 @@ def wipe():
     deleted_calls = 0
     for start in range(1, upto + 1, 100):
         ids = list(range(start, min(start + 100, upto + 1)))
-        tg("deleteMessages", {"chat_id": ch, "message_ids": ids}, ok_errors=("message to delete not found",))
+        tg("deleteMessages", {"chat_id": ch, "message_ids": ids}, ok_errors=("message to delete not found", "message can't be deleted"))
         deleted_calls += 1
         time.sleep(1)
     m["wiped"] = True; save(m)
