@@ -140,6 +140,40 @@ def inbox():
     save_state(st)
 
 
+# ---------------------------------------------------------------- eski sozlamalarni tozalash
+def cleanup():
+    """Botdagi eski (ombor) sozlamalarni o'chiradi va yangilarini qo'yadi."""
+    info = tg("getWebhookInfo")
+    print(f"Eski webhook: {info.get('url') or 'yo`q'} | kutilayotgan xabarlar: {info.get('pending_update_count', 0)}")
+    tg("deleteWebhook", {"drop_pending_updates": True})
+    for scope in ({"type": "default"}, {"type": "all_private_chats"},
+                  {"type": "all_group_chats"}, {"type": "all_chat_administrators"}):
+        for lang in ("", "uz", "ru", "en"):
+            params = {"scope": scope}
+            if lang:
+                params["language_code"] = lang
+            tg("deleteMyCommands", params)
+            tg("setMyDescription", {"description": "", **({"language_code": lang} if lang else {})}) if scope["type"] == "default" else None
+            tg("setMyShortDescription", {"short_description": "", **({"language_code": lang} if lang else {})}) if scope["type"] == "default" else None
+    tg("setChatMenuButton", {"menu_button": {"type": "default"}})
+    try:
+        tg("setChatMenuButton", {"chat_id": admin(), "menu_button": {"type": "default"}})
+    except Exception:
+        pass
+    tg("setMyCommands", {"commands": [{"command": "start", "description": "Botni ishga tushirish"}]})
+    tg("setMyDescription", {"description": f"Har kuni Reels qoralamalarini tayyorlaydi va Instagram'ga joylaydi. Kanal: {CHANNEL_LINK}"})
+    tg("setMyShortDescription", {"short_description": f"Kanal: {CHANNEL_LINK}"})
+    new_name = os.environ.get("NEW_BOT_NAME", "").strip()
+    if new_name:
+        tg("setMyName", {"name": new_name})
+    me = tg("getMe")
+    print(f"Tozalandi: @{me.get('username')} ({me.get('first_name')})")
+    try:
+        tg("sendMessage", {"chat_id": admin(), "text": "🧹 Botning eski ombor sozlamalari o'chirildi. Endi u faqat Reels uchun ishlaydi."})
+    except Exception as e:
+        print(f"Admin'ga yozib bo'lmadi (botga /start yozilganmi?): {e}")
+
+
 if __name__ == "__main__":
     (ROOT / "out").mkdir(exist_ok=True)
-    {"draft": draft, "inbox": inbox}[sys.argv[1]]()
+    {"draft": draft, "inbox": inbox, "cleanup": cleanup}[sys.argv[1]]()

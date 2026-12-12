@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "draft, inbox yoki refresh"
+        description: "draft, inbox, refresh yoki cleanup"
         default: "inbox"
 
 permissions:
@@ -55,6 +55,7 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          NEW_BOT_NAME: ${{ vars.NEW_BOT_NAME }}
         run: |
           if [ "${{ steps.task.outputs.task }}" = "refresh" ]; then python ig.py refresh
           else python relay.py ${{ steps.task.outputs.task }}; fi
