@@ -268,7 +268,13 @@ def main():
     kind = (os.environ.get("POST_KIND", "short").strip() or "short").lower()
     dry = "--dry-run" in sys.argv
     history = load_history()
-    text, topic = generate("short" if kind == "reel" else kind, history)
+    text = None
+    if kind == "reel":   # videolar uchun avval kanalning eski (odam yozgan) iqtiboslari
+        from bank import take
+        text = take()
+        topic = "kanal"
+    if not text:
+        text, topic = generate("short" if kind == "reel" else kind, history)
     print(f"[{kind} | {topic}]\n{text}\n")
     if kind == "reel":
         os.environ["SILENT_REEL"] = "1"  # musiqani foydalanuvchi o'zi qo'shadi

@@ -50,7 +50,7 @@ jobs:
         run: |
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
-          git add -A relay_state.json history.json 2>/dev/null || true
+          for f in relay_state.json history.json bank_used.json style_examples.json; do [ -e "$f" ] && git add "$f"; done || true
           git diff --cached --quiet && exit 0
           git commit -m "burst: qoralama"
           for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

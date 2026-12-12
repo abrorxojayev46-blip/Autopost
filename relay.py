@@ -74,8 +74,12 @@ def draft():
     os.environ["SILENT_REEL"] = "1"
     history = bot.load_history()
     manual = os.environ.get("QUOTE", "").strip()
+    from bank import take
+    banked = None if manual else take()
     if manual:
         quote, topic = manual, "qo'lda"
+    elif banked:
+        quote, topic = banked, "kanal"
     else:
         quote, topic = bot.generate("short", history)
     out = ROOT / "out"; out.mkdir(exist_ok=True)
