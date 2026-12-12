@@ -26,7 +26,7 @@ def tg(method, params, ok_errors=()):
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}",
                                  data=json.dumps(params).encode(), headers={"Content-Type": "application/json"})
-    for attempt in range(5):
+    for attempt in range(8):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read().decode())["result"]
@@ -38,7 +38,12 @@ def tg(method, params, ok_errors=()):
             desc = body.get("description", "")
             if any(x in desc for x in ok_errors):
                 return None
+            if e.code >= 500:
+                time.sleep(5 * (attempt + 1)); continue
             raise RuntimeError(f"{method}: {desc}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            print(f"Tarmoq uzildi ({e}), qayta urinaman...")      # ulanish uzilsa kutib qayta urinamiz
+            time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"{method}: juda ko'p urinish")
 
 

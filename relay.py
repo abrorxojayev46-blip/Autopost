@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -51,8 +52,19 @@ def tg(method, params=None, files=None, timeout=60):
     else:
         req = urllib.request.Request(url, data=json.dumps(params or {}).encode(),
                                      headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        res = json.loads(r.read().decode())
+    import time as _t
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                res = json.loads(r.read().decode())
+            break
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            if attempt == 4:
+                raise
+            print(f"Tarmoq uzildi ({e}), qayta urinaman...")
+            _t.sleep(5 * (attempt + 1))
     if not res.get("ok"):
         raise RuntimeError(f"Telegram: {res}")
     return res["result"]
