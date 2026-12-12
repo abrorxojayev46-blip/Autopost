@@ -56,10 +56,12 @@ def scene_for(text):
             model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
             out = http_json(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
                             {"contents": [{"parts": [{"text": prompt}]}],
-                             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 10,
+                             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 200,
                                                   "thinkingConfig": {"thinkingBudget": 0}}})
-            m = re.search(r"\d+", out["candidates"][0]["content"]["parts"][0]["text"])
+            parts = out.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            m = re.search(r"\d+", parts[0].get("text", "")) if parts else None
             if m and int(m.group()) < len(SCENES):
+                print(f"AI tanlagan sahna: {SCENES[int(m.group())]}")
                 return SCENES[int(m.group())]
         except Exception as e:
             print(f"Sahna tanlanmadi: {e}")
