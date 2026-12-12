@@ -1,0 +1,46 @@
+name: Kanal arxivi
+
+on:
+  schedule:
+    - cron: "0 10 * * *"    # 15:00 Toshkent -> zaxiradan bitta eski postni qaytarish (tozalangandan keyin)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "backup, wipe, status yoki repost"
+        default: "backup"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Vazifa
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+          BACKUP_CHAT: ${{ secrets.BACKUP_CHAT }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+        run: |
+          T="${{ github.event.inputs.task }}"
+          [ -z "$T" ] && T=repost
+          python archive.py "$(echo $T | tr 'A-Z' 'a-z')"
+      - name: Saqlash
+        if: always()
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          [ -e backup_map.json ] && git add backup_map.json || true
+          git diff --cached --quiet && exit 0
+          git commit -m "arxiv: holat yangilandi"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
