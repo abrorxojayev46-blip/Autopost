@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "draft, inbox, refresh yoki cleanup"
+        description: "draft, avatar, cleanup yoki refresh"
         default: "draft"
       quote:
         description: "Ixtiyoriy: video uchun o'z matningiz (bo'sh qolsa AI yozadi)"
@@ -44,6 +44,7 @@ jobs:
       - name: Kutubxonalar
         run: |
           pip install -q cryptography
+          if [ "${{ steps.task.outputs.task }}" = "avatar" ]; then pip install -q pillow; fi
           if [ "${{ steps.task.outputs.task }}" = "draft" ]; then
             pip install -q numpy pillow scipy
             which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
@@ -61,6 +62,7 @@ jobs:
           NEW_BOT_NAME: ${{ vars.NEW_BOT_NAME }}
         run: |
           if [ "${{ steps.task.outputs.task }}" = "refresh" ]; then python ig.py refresh
+          elif [ "${{ steps.task.outputs.task }}" = "avatar" ]; then python avatar.py
           else python relay.py ${{ steps.task.outputs.task }}; fi
 
       - name: Holatni saqlash
