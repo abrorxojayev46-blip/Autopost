@@ -217,7 +217,11 @@ def wrap(text, font, max_w, draw):
     return lines
 
 
+EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+")
+
+
 def text_overlay(text: str, dest: Path):
+    text = re.sub(r"[ \t]+", " ", EMOJI_RE.sub("", text)).strip()   # shriftda emoji yo'q
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     font_path, k = random.choice(FONTS)
