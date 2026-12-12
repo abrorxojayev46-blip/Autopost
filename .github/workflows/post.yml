@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "short, long yoki reel"
+        description: "short, bigquote, long yoki reel"
         default: "short"
 
 permissions:

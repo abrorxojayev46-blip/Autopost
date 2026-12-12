@@ -195,6 +195,9 @@ def generate(kind, history):
     recent = "\n".join(f"- {h['text'][:120]}" for h in history[-25:]) or "- (hali yo'q)"
     topic = pick_topic()
     template = LONG_PROMPT if kind == "long" else SHORT_PROMPT
+    if kind == "bigquote":   # kattaroq iqtibos: hikoya emas, 2-4 gap
+        template = SHORT_PROMPT.replace("- 1-3 gap, ko'pi bilan 170 belgi.",
+                                        "- 2-4 gap, 180-320 belgi. Bu HIKOYA EMAS, bitta chuqur fikrli kattaroq iqtibos.")
     prompt = template.format(topic=topic, examples=style_examples(), recent=recent)
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
@@ -222,7 +225,7 @@ def generate(kind, history):
         if edited != text:
             print(f"Muharrir tuzatdi:\n  oldin: {text}\n  keyin: {edited}")
         text = edited.replace(" — ", ", ").replace("—", ", ").replace("  ", " ")
-        limit = 700 if kind == "long" else 200
+        limit = 700 if kind == "long" else 360 if kind == "bigquote" else 200
         if text and text not in existing and len(text) <= limit:
             return text, topic
     raise RuntimeError("Mos iqtibos yaratilmadi")
