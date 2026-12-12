@@ -88,6 +88,28 @@ def fetch_posts(pages=4):
     return sorted(out, key=lambda p: p["id"])
 
 
+HUMAN_MAX_ID = int(os.environ.get("HUMAN_MAX_ID", "278"))   # bot ishga tushishidan oldingi postlar (odam yozgan)
+STYLE = ROOT / "style_examples.json"
+
+
+def build_style_examples(force=False):
+    """Kanaldagi eski, odam yozgan postlardan uslub namunalari to'plami."""
+    if STYLE.exists() and not force:
+        return
+    posts = fetch_posts(pages=20)
+    good = []
+    for p in posts:
+        t = p["text"].strip()
+        if p["id"] > HUMAN_MAX_ID or not (15 <= len(t) <= 400):
+            continue
+        if re.search(r"https?://|t\.me/|@\w|reklama|promo|aksiya|chegirma|kod", t, re.I):
+            continue   # reklama va havolalarni olmaymiz
+        good.append(t)
+    if good:
+        STYLE.write_text(json.dumps(good, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"Uslub namunalari: {len(good)} ta")
+
+
 def score(p, median_views):
     # ko'rishlar + reaksiyalar (reaksiya kuchliroq signal), eski postlar ham adolatli bo'lishi uchun mediana bilan normallashtiriladi
     return (p["views"] + 15 * p["reactions"]) / max(1, median_views)
@@ -169,4 +191,9 @@ def report():
 
 
 if __name__ == "__main__":
-    report() if sys.argv[1:] == ["report"] else analyze()
+    try:
+        build_style_examples(force=sys.argv[1:] == ["style"])
+    except Exception as e:
+        print(f"Uslub namunalari yig'ilmadi: {e}")
+    if sys.argv[1:] != ["style"]:
+        report() if sys.argv[1:] == ["report"] else analyze()

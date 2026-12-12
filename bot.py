@@ -29,28 +29,48 @@ TOPICS = [
     "umid", "xotirjamlik istagi", "do'stlik", "ona va oila mehri", "yangi yil orzulari",
 ]
 
+def style_examples(n=12):
+    """Kanaldagi odam yozgan eski postlardan tasodifiy namunalar (stats.py yig'adi)."""
+    f = Path(__file__).with_name("style_examples.json")
+    if f.exists():
+        try:
+            items = json.loads(f.read_text(encoding="utf-8"))
+            if len(items) >= 5:
+                return "\n".join("- " + t.replace("\n", " ") for t in random.sample(items, min(n, len(items))))
+        except json.JSONDecodeError:
+            pass
+    return STYLE_EXAMPLES
+
+
 STYLE_EXAMPLES = """\
-- Ba'zan eng ko'p gapirgim kelgan odamga eng kam yozaman.
-- Sen ketding, lekin har kechasi o'sha ko'cha chiroqlari seni eslatadi.
-- Kel, hech narsa demaylik. Shunchaki jim o'tiraylik, bu ham yetadi.
-- Odamlar o'zgarmaydi deyishadi. Yo'q, o'zgarishadi. Faqat biz uchun emas.
+- Kitobning birinchi sahifasini ochganimda ham, oxirgisini yopganimda ham, quyosh botganda ham.. hammasida sen bor edingku..
+- Menimcha men endi yaxshi narsalar bo'lishini ham kutmay qoydim..)
+- Eng yaxshi kunlarimizni hozir unutmoqchi bo'lgan odamlar bilan o'tkazganmiz!
+- Yozgim keladi. Keyin eslayman, endi kerakmasman..
+- Kuchli bo'lishni emas, kuchli bo'lishga hojat qolmaydigan xotirjam bir yilni xohlayman...
+- Biz chiroyli edik-ku..
+- Hammasi joyida deyman, aslida hech narsa joyida emas)
+- Seni rasmingga qarab yana sog'indim..
+- Bekatda har kuni o'sha avtobusni kutaman. U keladi, ketadi. Sen kelmaysan..
 """
 
 SHORT_PROMPT = """Sen o'zbek tilidagi mashhur Telegram va Instagram kanallari uchun his-tuyg'uli iqtiboslar yozadigan muallifsan.
 Mavzu: {topic}.
 
 Talablar:
-- Faqat o'zbek tilida, LOTIN yozuvida (o', g', sh, ch harflari to'g'ri bo'lsin).
-- 1-3 gap, ko'pi bilan 160 belgi.
-- Oddiy, samimiy, kundalik tilda. Balandparvoz so'zlar va she'riy qofiya kerak emas.
-- Bitta aniq fikr bo'lsin. Har bir gap oldingisini davom ettirsin, mantiqan bog'liq bo'lsin.
-- O'zbekcha grammatikaga qat'iy rioya qil, tarjimaga o'xshagan iboralar ishlatma.
-- Ko'proq "sen", "biz", "men" deb murojaat qil: o'quvchi uni yaqin odamiga yuborgisi kelsin.
-- Mutlaqo yangi bo'lsin, mashhur iqtiboslarni ko'chirma.
-- Xeshteg, qo'shtirnoq, emoji, izoh YOZMA. Faqat iqtibosning o'zini qaytar.
-- Oxiriga ba'zan "..", "..)" yoki ")" qo'yish mumkin.
+- Faqat o'zbek tilida, LOTIN yozuvida.
+- SHE'RIY NASR: ohangdor, his-tuyg'uga to'la, lekin tirik odam kechasi o'z dardini yozgandek.
+  Inson qo'li bilan yozilgani sezilib tursin.
+- She'riy usullardan foydalan: takror ("...da ham, ...da ham"), ichki ohang, qisqa-uzun gaplar
+  almashinuvi, kundalik hayotdan aniq obraz (deraza, choy, ko'cha chirog'i, telefon ekrani, eski rasm,
+  bekat, yomg'ir, uyqusiz tun).
+- 1-3 gap, ko'pi bilan 170 belgi. Oxiri ko'pincha ".." yoki "..)" bilan.
+- AI yozgani bilinib qoladigan narsalar TAQIQLANGAN: tire belgisi (—), "abadiy", "yurak tubida",
+  "qalbimning to'rida", "hayot - bu...", ikki qismi bir xil qolipdagi falsafiy jumla, nasihat va xulosa
+  chiqarish ("demak", "shuning uchun"), inglizchadan tarjimaga o'xshagan ibora.
+- Bitta his, bitta lahza. Hammasini tushuntirib berma, nimadir aytilmay qolsin.
 
-Uslub namunalari (ularni takrorlama):
+Aynan shu odamlar yozgan uslubda yoz (lekin ularni takrorlama va ko'chirma):
 {examples}
 Oldin yozilganlar (bularga o'xshatma):
 {recent}
@@ -62,7 +82,8 @@ Mavzu: {topic}.
 Talablar:
 - Faqat o'zbek tilida, LOTIN yozuvida.
 - Birinchi shaxsda ("men"), 4-7 gap, 350-600 belgi.
-- Samimiy, oddiy tilda, aniq kichik detallar bilan (chiroq, telefon, ko'cha, choy, rasm...).
+- She'riy nasr: ohangdor, takrorlar bilan, kundalik aniq detallar (chiroq, telefon, ko'cha, choy, rasm...).
+- Tirik odam yozgandek bo'lsin. Tire (—), "abadiy", "yurak tubida", nasihat va xulosa TAQIQLANGAN.
 - Oxirgi gap kuchli va eslab qolinadigan bo'lsin.
 - Mutlaqo yangi bo'lsin. Xeshteg, emoji, sarlavha, izoh YOZMA. Faqat matnni qaytar.
 
@@ -125,17 +146,19 @@ def http_json(url, payload, retries=3):
     raise RuntimeError(last_err)
 
 
-EDITOR_PROMPT = """Sen tajribali o'zbek tili muharririsan. Quyidagi iqtibos Telegram/Instagram uchun yozilgan.
+EDITOR_PROMPT = """Sen o'zbek tilini va she'riyatini yaxshi biladigan, Telegram kanallarini o'qiydigan yoshsan.
+Quyidagi qisqa matnni o'qi.
 
-Qattiq tekshir:
-1. Grammatika va qo'shimchalar to'g'rimi (masalan "qaytmaydiganingni" emas "qaytmasligingni")?
-2. Gaplar bir-biriga mantiqan bog'langanmi, fikr oxirigacha tushunarli va aniqmi?
-3. O'zbekcha tabiiy, odamlar haqiqatan shunday gapiradimi (tarjimaga o'xshamasin)?
-4. Kayfiyati bir xilmi, oxirgi gap kuchli yakunlaydimi?
+Faqat shuni tekshir:
+1. Ma'nosi tushunarlimi va gaplar bir-biriga bog'langanmi?
+2. O'zbek tilida bunday gapirish mumkinmi (so'z yoki qo'shimcha xatosi ma'noni buzmaydimi)?
+3. Odam yozganga o'xshaydimi? AI yozgani bilinib turmaydimi (tire —, "abadiy", "yurak tubida",
+   qolipga solingan falsafiy jumla, nasihat)?
 
-Javob formati (faqat bittasi):
-- Iqtibos mukammal bo'lsa yoki kichik tuzatish yetarli bo'lsa: faqat tayyor, tuzatilgan iqtibosning o'zini yoz (lotin yozuvida, izohsiz).
-- Ma'nosi chalkash, mantiqsiz yoki tuzatib bo'lmaydigan bo'lsa: faqat RAD so'zini yoz.
+MUHIM: she'riy ohang va takrorlar yaxshi, ularni saqla. Matnni qayta yozma, o'z uslubingga o'zgartirma.
+- Hammasi yaxshi bo'lsa: matnni o'zgartirmasdan qaytar.
+- Faqat bitta-ikkita so'z xatosi bo'lsa: shu so'zlarnigina tuzatib, qolganini o'zgartirmay qaytar.
+- Ma'nosiz, chalkash yoki AI yozgani aniq bilinib tursa: faqat RAD deb yoz.
 
 Iqtibos:
 {text}"""
@@ -161,7 +184,7 @@ def generate(kind, history):
     recent = "\n".join(f"- {h['text'][:120]}" for h in history[-25:]) or "- (hali yo'q)"
     topic = pick_topic()
     template = LONG_PROMPT if kind == "long" else SHORT_PROMPT
-    prompt = template.format(topic=topic, examples=STYLE_EXAMPLES, recent=recent)
+    prompt = template.format(topic=topic, examples=style_examples(), recent=recent)
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
     payload = {
@@ -187,8 +210,8 @@ def generate(kind, history):
             continue
         if edited != text:
             print(f"Muharrir tuzatdi:\n  oldin: {text}\n  keyin: {edited}")
-        text = edited
-        limit = 700 if kind == "long" else 220
+        text = edited.replace(" — ", ", ").replace("—", ", ").replace("  ", " ")
+        limit = 700 if kind == "long" else 200
         if text and text not in existing and len(text) <= limit:
             return text, topic
     raise RuntimeError("Mos iqtibos yaratilmadi")
