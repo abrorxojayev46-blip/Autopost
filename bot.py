@@ -106,15 +106,19 @@ def http_json(url, payload, retries=3):
     for attempt in range(retries):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=120) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")
             last_err = f"HTTP {e.code}: {body[:400]}"
+            if e.code == 400 and "thinking" in body.lower() and "thinkingConfig" in json.dumps(payload):
+                payload.get("generationConfig", {}).pop("thinkingConfig", None)   # model bu sozlamani bilmasa
+                data = json.dumps(payload).encode("utf-8")
+                continue
             if e.code < 500 and e.code != 429:
                 break
-        except urllib.error.URLError as e:
-            last_err = str(e)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:   # tarmoq uzilishi yoki javob kechikishi
+            last_err = f"{type(e).__name__}: {e}"
         time.sleep(5 * (attempt + 1))
     raise RuntimeError(last_err)
 
@@ -130,7 +134,8 @@ def generate(kind, history):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 2048},
+        "generationConfig": {"temperature": 1.0, "maxOutputTokens": 2048,
+                             "thinkingConfig": {"thinkingBudget": 0}},
     }
     existing = {h["text"] for h in history}
     for _ in range(3):
@@ -155,7 +160,8 @@ def translate_en(text):
               "in a popular sad-quotes Instagram caption. Keep it short and keep the ending "
               "punctuation style (.. or ..) ). Return ONLY the translation, no quotes or notes.\n\n" + text)
     out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512}})
+                          "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512,
+                                               "thinkingConfig": {"thinkingBudget": 0}}})
     return out["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"“”')
 
 
