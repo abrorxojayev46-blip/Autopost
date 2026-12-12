@@ -1,0 +1,43 @@
+name: Tezkor qoralama (vaqtinchalik)
+
+# VAQTINCHALIK: har 5 daqiqada Instagram qoralamasi. Ishi tugagach bu fayl o'chiriladi.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kutubxonalar
+        run: |
+          pip install -q numpy pillow scipy cryptography
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+      - name: Qoralama
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: python relay.py draft
+      - name: Saqlash
+        if: always()
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add -A relay_state.json history.json 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "burst: qoralama"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
