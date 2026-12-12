@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 STATE = ROOT / "relay_state.json"
 CHANNEL_LINK = os.environ.get("CHANNEL_LINK", "t.me/just_pathetic")
-HASHTAGS = "#iqtiboslar #sevgi #sogʻinch #uzbekistan #reels #tungi_oylar"
+HASHTAGS = "#quotes #sadquotes #love #missingyou #deepthoughts #relatable #reels #explore"
 
 
 def load_state():
@@ -62,8 +62,9 @@ def admin():
     return int(os.environ["ADMIN_CHAT_ID"])
 
 
-def make_caption(quote):
-    return f"{quote}\n\n📌 Ko'proq: {CHANNEL_LINK}\n\n{HASHTAGS}"
+def make_caption(quote, english=None):
+    text = english or quote
+    return f"{text}\n\n📌 More on Telegram: {CHANNEL_LINK}\n\n{HASHTAGS}"
 
 
 # ---------------------------------------------------------------- qoralama
@@ -80,7 +81,12 @@ def draft():
         "caption": "🎬 Yangi Reels. Instagram'da musiqa qo'shib joylang, caption pastda 👇"
     }, files={"video": video}, timeout=180)
     # caption alohida xabar: bosib ushlab, "Copy" qilish oson bo'lsin
-    tg("sendMessage", {"chat_id": admin(), "text": make_caption(quote)})
+    try:
+        english = bot.translate_en(quote)
+    except Exception as e:
+        print(f"Tarjima ishlamadi: {e}")
+        english = None
+    tg("sendMessage", {"chat_id": admin(), "text": make_caption(quote, english)})
     st = load_state()
     st["drafts"][str(msg["message_id"])] = {"quote": quote, "ts": int(time.time()), "posted": False}
     save_state(st)

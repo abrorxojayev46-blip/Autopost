@@ -131,6 +131,19 @@ def generate(kind, history):
     raise RuntimeError("Mos iqtibos yaratilmadi")
 
 
+def translate_en(text):
+    """Iqtibosni tabiiy, his-tuyg'uli ingliz tiliga o'giradi (Instagram caption uchun)."""
+    key = os.environ["GEMINI_API_KEY"]
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    prompt = ("Translate this Uzbek quote into natural, emotional English, as it would appear "
+              "in a popular sad-quotes Instagram caption. Keep it short and keep the ending "
+              "punctuation style (.. or ..) ). Return ONLY the translation, no quotes or notes.\n\n" + text)
+    out = http_json(url, {"contents": [{"parts": [{"text": prompt}]}],
+                          "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512}})
+    return out["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"“”')
+
+
 def post_telegram(text):
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     channel = os.environ["TELEGRAM_CHANNEL"]
