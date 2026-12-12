@@ -250,7 +250,11 @@ def make_reel(text: str, out: Path):
         tmp = Path(td)
         overlay = tmp / "text.png"
         text_overlay(text, overlay)
-        music, music_start = pick_music(tmp, dur)
+        silent = os.environ.get("SILENT_REEL") == "1"
+        if silent:
+            music, music_start = None, 0.0
+        else:
+            music, music_start = pick_music(tmp, dur)
         bg = tmp / "bg.mp4"
         if background_video(bg):
             bg_in = ["-stream_loop", "-1", "-i", str(bg)]
@@ -267,9 +271,10 @@ def make_reel(text: str, out: Path):
                     f"crop={W}:{H}:x='(in_w-{W})/2*(1-n/{frames})':y='(in_h-{H})/2',fps=30[bg]")
         fade_out = dur - 1.2
         fc = (f"{bg_f};[bg][1:v]overlay=0:0,fade=t=in:st=0:d=0.6,fade=t=out:st={fade_out}:d=1.2,format=yuv420p[v];"
-              f"[2:a]afade=t=in:st=0:d=1,afade=t=out:st={dur-1.5}:d=1.5[a]")
+              + (f"[2:a]anull[a]" if silent else f"[2:a]afade=t=in:st=0:d=1,afade=t=out:st={dur-1.5}:d=1.5[a]"))
         cmd = ["ffmpeg", "-y", "-loglevel", "error", *bg_in, "-i", str(overlay),
-               "-ss", f"{music_start:.2f}", "-stream_loop", "-1", "-i", str(music),
+               *(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"] if silent else
+                 ["-ss", f"{music_start:.2f}", "-stream_loop", "-1", "-i", str(music)]),
                "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{dur:.2f}",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", "30",
                "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(out)]

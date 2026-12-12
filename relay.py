@@ -1,0 +1,145 @@
+"""
+Instagram uchun "qoralama -> siz -> Instagram" zanjiri.
+
+  python relay.py draft   - musiqasiz Reels yasab, sizga shaxsiy chatda yuboradi
+  python relay.py inbox   - siz qaytargan videolarni olib, Instagram'ga joylaydi
+
+Kerakli secretlar: TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, GEMINI_API_KEY, PIXABAY_API_KEY, IG_ACCESS_TOKEN
+"""
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+STATE = ROOT / "relay_state.json"
+CHANNEL_LINK = os.environ.get("CHANNEL_LINK", "t.me/just_pathetic")
+HASHTAGS = "#iqtiboslar #sevgi #sogʻinch #uzbekistan #reels #tungi_oylar"
+
+
+def load_state():
+    if STATE.exists():
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    return {"offset": 0, "drafts": {}}
+
+
+def save_state(s):
+    # eski qoralamalarni tozalaymiz (oxirgi 60 tasi qoladi)
+    d = s["drafts"]
+    if len(d) > 60:
+        s["drafts"] = dict(sorted(d.items(), key=lambda kv: kv[1]["ts"])[-60:])
+    STATE.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def tg(method, params=None, files=None, timeout=60):
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    if files:
+        import uuid
+        b = uuid.uuid4().hex
+        body = b""
+        for k, v in (params or {}).items():
+            body += f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
+        for k, path in files.items():
+            body += (f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{Path(path).name}\"\r\n"
+                     "Content-Type: video/mp4\r\n\r\n").encode() + Path(path).read_bytes() + b"\r\n"
+        body += f"--{b}--\r\n".encode()
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    else:
+        req = urllib.request.Request(url, data=json.dumps(params or {}).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        res = json.loads(r.read().decode())
+    if not res.get("ok"):
+        raise RuntimeError(f"Telegram: {res}")
+    return res["result"]
+
+
+def admin():
+    return int(os.environ["ADMIN_CHAT_ID"])
+
+
+def make_caption(quote):
+    return f"{quote}\n\n📌 Ko'proq: {CHANNEL_LINK}\n\n{HASHTAGS}"
+
+
+# ---------------------------------------------------------------- qoralama
+def draft():
+    import bot
+    from reel import make_reel
+    os.environ["SILENT_REEL"] = "1"
+    history = bot.load_history()
+    quote, topic = bot.generate("short", history)
+    out = ROOT / "out"; out.mkdir(exist_ok=True)
+    video = make_reel(quote, out / "draft.mp4")
+    msg = tg("sendVideo", {
+        "chat_id": admin(), "supports_streaming": "true", "width": "1080", "height": "1920",
+        "caption": f"🎬 Yangi Reels qoralamasi\n\n«{quote}»\n\nMusiqa qo'shing va videoni shu xabarga REPLY qilib qaytaring."
+    }, files={"video": video}, timeout=180)
+    st = load_state()
+    st["drafts"][str(msg["message_id"])] = {"quote": quote, "ts": int(time.time()), "posted": False}
+    save_state(st)
+    history.append({"text": quote, "kind": "igdraft", "topic": topic, "msg_id": msg["message_id"], "ts": int(time.time())})
+    bot.save_history(history)
+    print(f"Qoralama yuborildi: {quote}")
+
+
+# ---------------------------------------------------------------- kiruvchi xabarlar
+def download_file(file_id, dest):
+    info = tg("getFile", {"file_id": file_id})
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    url = f"https://api.telegram.org/file/bot{token}/{info['file_path']}"
+    with urllib.request.urlopen(url, timeout=180) as r:
+        dest.write_bytes(r.read())
+    return dest
+
+
+def inbox():
+    import ig
+    st = load_state()
+    updates = tg("getUpdates", {"offset": st["offset"] + 1 if st["offset"] else 0, "timeout": 0,
+                                "allowed_updates": ["message"]})
+    me = admin()
+    for u in updates:
+        st["offset"] = max(st["offset"], u["update_id"])
+        m = u.get("message") or {}
+        if m.get("chat", {}).get("id") != me:
+            continue
+        media = m.get("video") or (m.get("document") if str(m.get("document", {}).get("mime_type", "")).startswith("video") else None)
+        if not media:
+            if m.get("text", "").startswith("/start"):
+                tg("sendMessage", {"chat_id": me, "text": "Salom! Men har kuni sizga Reels qoralamasini yuboraman. "
+                                                         "Musiqa qo'shib, reply qilib qaytarsangiz, Instagram'ga joylayman."})
+            continue
+        if media.get("file_size", 0) > 20 * 1024 * 1024:
+            tg("sendMessage", {"chat_id": me, "reply_to_message_id": m["message_id"],
+                               "text": "⚠️ Video 20 MB dan katta, Telegram bot uni yuklab ololmaydi. Kichikroq qilib yuboring."})
+            continue
+        reply_id = str((m.get("reply_to_message") or {}).get("message_id", ""))
+        d = st["drafts"].get(reply_id)
+        if not d:  # reply qilinmagan bo'lsa, eng oxirgi joylanmagan qoralamani olamiz
+            pending = [(k, v) for k, v in st["drafts"].items() if not v["posted"]]
+            if pending:
+                reply_id, d = max(pending, key=lambda kv: kv[1]["ts"])
+        quote = (d or {}).get("quote") or (m.get("caption") or "").strip()
+        path = download_file(media["file_id"], ROOT / "out" / f"in_{m['message_id']}.mp4")
+        try:
+            media_id = ig.publish_reel(path, make_caption(quote) if quote else f"📌 {CHANNEL_LINK}\n\n{HASHTAGS}")
+            if d:
+                d["posted"] = True
+            tg("sendMessage", {"chat_id": me, "reply_to_message_id": m["message_id"],
+                               "text": f"✅ Instagram'ga joylandi (id {media_id})"})
+        except Exception as e:
+            print(f"Xato: {e}")
+            tg("sendMessage", {"chat_id": me, "reply_to_message_id": m["message_id"],
+                               "text": f"❌ Joylanmadi: {str(e)[:300]}"})
+        save_state(st)  # har bir videodan keyin holatni saqlaymiz
+    save_state(st)
+
+
+if __name__ == "__main__":
+    (ROOT / "out").mkdir(exist_ok=True)
+    {"draft": draft, "inbox": inbox}[sys.argv[1]]()

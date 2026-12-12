@@ -1,0 +1,70 @@
+name: Instagram relay
+
+on:
+  schedule:
+    - cron: "0 5 * * *"     # 10:00 Toshkent -> qoralama
+    - cron: "0 11 * * *"    # 16:00 Toshkent -> qoralama
+    - cron: "17 * * * *"    # har soatda -> qaytarilgan videolarni Instagram'ga joylash
+    - cron: "0 3 * * 0"     # har yakshanba -> Instagram tokenini yangilash
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "draft, inbox yoki refresh"
+        default: "inbox"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Vazifani aniqlash
+        id: task
+        run: |
+          S="${{ github.event.schedule }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then T="${{ github.event.inputs.task }}"
+          elif [ "$S" = "0 5 * * *" ] || [ "$S" = "0 11 * * *" ]; then T=draft
+          elif [ "$S" = "0 3 * * 0" ]; then T=refresh
+          else T=inbox; fi
+          echo "task=$(echo $T | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"
+
+      - name: Kutubxonalar
+        run: |
+          pip install -q cryptography
+          if [ "${{ steps.task.outputs.task }}" = "draft" ]; then
+            pip install -q numpy pillow scipy
+            which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+          fi
+
+      - name: Ishga tushirish
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          if [ "${{ steps.task.outputs.task }}" = "refresh" ]; then python ig.py refresh
+          else python relay.py ${{ steps.task.outputs.task }}; fi
+
+      - name: Holatni saqlash
+        if: always()
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add -A relay_state.json history.json ig_token.enc 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "relay: holat yangilandi"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
